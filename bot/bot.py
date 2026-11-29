@@ -14,6 +14,7 @@ from aiogram.filters import CommandStart
 from aiogram.types import (
     BufferedInputFile,
     KeyboardButton,
+    CallbackQuery,
     Message,
     ReplyKeyboardMarkup,
     InlineKeyboardButton,
@@ -440,7 +441,8 @@ def inline_menu(referrer_id: str | None = None, show_trial: bool = True) -> Inli
                 web_app_button("💳 Купить / Продлить", "tariffs", "success"),
                 web_app_button("🔗 Моя подписка", "profile", "primary"),
             ],
-            [web_app_button("📲 Подключить устройство", "install")],
+            [InlineKeyboardButton(text="🔑 Мой ключ", callback_data="my_key")],
+            [web_app_button("👥 Пригласи друга и получи +7 дней", "referral")],
             [
                 InlineKeyboardButton(text="💬 Поддержка", url="https://t.me/aivel_support"),
                 web_app_button("📄 Соглашение", "agreement"),
@@ -493,9 +495,6 @@ def persistent_menu() -> ReplyKeyboardMarkup:
             [
                 KeyboardButton(text="Главный экран 🏠")
             ],
-            [
-                KeyboardButton(text="🔑 Мой ключ")
-            ]
         ],
         resize_keyboard=True,
         is_persistent=True,
@@ -555,11 +554,10 @@ async def show_home_button(message: Message) -> None:
     await show_home_menu(message)
 
 
-@dp.message(F.text == "🔑 Мой ключ")
-async def show_my_key(message: Message) -> None:
+async def send_my_key(message: Message, telegram_id: int) -> None:
     try:
         result = await asyncio.to_thread(
-            api_post, "/bot/key", {"telegram_id": str(message.from_user.id)}
+            api_post, "/bot/key", {"telegram_id": str(telegram_id)}
         )
     except Exception as error:
         if getattr(error, "code", None) == 409:
@@ -578,11 +576,24 @@ async def show_my_key(message: Message) -> None:
     safe_subscription_url = html.escape(subscription_url)
     await message.answer(
         "🔑 <b>Твой ключ AIVEL VPN</b>\n\n"
-        f"<a href=\"{safe_connect_url}\">Открыть импорт в VPN-клиенте</a>\n\n"
+        f"<a href=\"{safe_connect_url}\">Нажмите сюда, чтобы автоматически импортировать ключ в VPN-приложение</a>\n\n"
+        "Если приложение не открылось, скопируйте ключ вручную:\n"
         f"<code>{safe_subscription_url}</code>",
         parse_mode="HTML",
         disable_web_page_preview=True,
     )
+
+
+@dp.message(F.text == "🔑 Мой ключ")
+async def show_my_key(message: Message) -> None:
+    await send_my_key(message, message.from_user.id)
+
+
+@dp.callback_query(F.data == "my_key")
+async def show_my_key_callback(callback: CallbackQuery) -> None:
+    await callback.answer()
+    if callback.message:
+        await send_my_key(callback.message, callback.from_user.id)
 
 
 async def main() -> None:
