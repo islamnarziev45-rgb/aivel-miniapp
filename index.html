@@ -636,19 +636,20 @@
           </div>
 
           <div class="glass-panel rounded-2xl p-3.5 flex flex-col justify-between min-h-[126px]">
-            <div class="w-8 h-8 rounded-lg bg-pink-500/15 border border-pink-400/25 flex items-center justify-center text-sm">
-              ⇅
-            </div>
-            <div class="my-2">
-              <div class="flex items-baseline gap-1">
-                <span class="text-2xl font-extrabold text-white">0</span>
-                <span class="text-xs text-slate-400">/ <span id="homeTrafficVal">5</span> ГБ</span>
+            <div class="flex items-center justify-between gap-2">
+              <div class="w-8 h-8 rounded-lg bg-purple-500/15 border border-purple-400/25 flex items-center justify-center text-purple-200">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"></circle><path d="m10.8 12.2 8.7-8.7 2.2 2.2-2.1 2.1 1.5 1.5-2.4 2.4-1.5-1.5-3.2 3.2"></path></svg>
               </div>
-              <div class="text-[11px] text-slate-400" data-i18n="trafficPeriod">пробный лимит</div>
+              <span id="homeKeyStatusBadge" class="subscription-status is-inactive"><span id="homeKeyStatusLabel">Неактивна</span></span>
             </div>
-            <button onclick="openSubscreen('tariffs')" class="alive-cta alive-cta-green w-full py-2 rounded-xl text-xs font-extrabold text-white transition" data-i18n="increaseBtn">
-              Увеличить
-            </button>
+            <div class="my-2 min-w-0">
+              <div class="text-sm font-extrabold text-white" data-i18n="vpnKeyTitle">VPN-ключ</div>
+              <div id="homeKeyValue" class="text-[11px] text-slate-400 truncate mt-1" dir="auto">••••••••••••••••</div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="homeKeyToggle" onclick="toggleHomeKey()" class="alive-cta w-full py-2 rounded-xl text-[11px] font-extrabold text-white transition disabled:opacity-50" data-i18n="showKeyBtn" disabled>Показать ключ</button>
+              <button id="homeKeyCopy" onclick="copyHomeKey()" class="alive-cta alive-cta-green w-full py-2 rounded-xl text-[11px] font-extrabold text-white transition disabled:opacity-50" data-i18n="copyBtn" disabled>Скопировать</button>
+            </div>
           </div>
         </div>
 
@@ -1400,6 +1401,8 @@
       theme: 'dark',
       lowVision: false,
       subscriptionUrl: "",
+      homeKeyVisible: false,
+      lastHomeKeyUrl: "",
       connectHandoffToken: "",
       subscriptionStatus: "loading",
       subscriptionType: "trial",
@@ -1424,6 +1427,12 @@
         renewBtn: 'Продлить',
         increaseBtn: 'Увеличить',
         trafficPeriod: 'пробный лимит',
+        vpnKeyTitle: 'VPN-ключ',
+        vpnKeyHint: 'Ваш ключ для подключения',
+        keyUnavailable: 'Ключ появится после активации доступа',
+        showKeyBtn: 'Показать ключ',
+        hideKeyBtn: 'Скрыть ключ',
+        keyCopied: 'Ключ VPN скопирован',
         twoStepsHint: 'Пара шагов — и VPN настроен',
         connectBtn: 'Подключить',
         locationsTitle: 'Локации',
@@ -1510,6 +1519,12 @@
         renewBtn: 'Uzaytirish',
         increaseBtn: 'Oshirish',
         trafficPeriod: 'sinov limiti',
+        vpnKeyTitle: 'VPN kaliti',
+        vpnKeyHint: 'Ulanish uchun VPN kalitingiz',
+        keyUnavailable: 'Kirish faollashgach kalit ko‘rinadi',
+        showKeyBtn: 'Kalitni ko‘rsatish',
+        hideKeyBtn: 'Kalitni yashirish',
+        keyCopied: 'VPN kaliti nusxalandi',
         twoStepsHint: 'Ikki qadam — va VPN tayyor',
         connectBtn: 'Ulash',
         locationsTitle: 'Lokatsiyalar',
@@ -1596,6 +1611,12 @@
         renewBtn: 'Тамдид кардан',
         increaseBtn: 'Зиёд кардан',
         trafficPeriod: 'лимити санҷишӣ',
+        vpnKeyTitle: 'Калиди VPN',
+        vpnKeyHint: 'Калиди шумо барои пайвастшавӣ',
+        keyUnavailable: 'Калид пас аз фаъол шудани дастрасӣ пайдо мешавад',
+        showKeyBtn: 'Калидро нишон додан',
+        hideKeyBtn: 'Калидро пинҳон кардан',
+        keyCopied: 'Калиди VPN нусхабардорӣ шуд',
         twoStepsHint: 'Ду қадам — ва VPN омода аст',
         connectBtn: 'Пайваст шудан',
         locationsTitle: 'Ҷойгиршавӣ',
@@ -1682,6 +1703,12 @@
         renewBtn: 'Узартуу',
         increaseBtn: 'Көбөйтүү',
         trafficPeriod: 'сыноо лимити',
+        vpnKeyTitle: 'VPN ачкычы',
+        vpnKeyHint: 'Туташуу үчүн VPN ачкычыңыз',
+        keyUnavailable: 'Жеткиликтүүлүк күйгөндө ачкыч көрүнөт',
+        showKeyBtn: 'Ачкычты көрсөтүү',
+        hideKeyBtn: 'Ачкычты жашыруу',
+        keyCopied: 'VPN ачкычы көчүрүлдү',
         twoStepsHint: 'Эки кадам — VPN даяр',
         connectBtn: 'Туташуу',
         locationsTitle: 'Локациялар',
@@ -1768,6 +1795,12 @@
         renewBtn: 'Ұзарту',
         increaseBtn: 'Арттыру',
         trafficPeriod: 'сынақ лимиті',
+        vpnKeyTitle: 'VPN кілті',
+        vpnKeyHint: 'Қосылуға арналған VPN кілтіңіз',
+        keyUnavailable: 'Қолжетімділік іске қосылғанда кілт көрсетіледі',
+        showKeyBtn: 'Кілтті көрсету',
+        hideKeyBtn: 'Кілтті жасыру',
+        keyCopied: 'VPN кілті көшірілді',
         twoStepsHint: 'Екі қадам — VPN дайын',
         connectBtn: 'Қосу',
         locationsTitle: 'Локациялар',
@@ -1903,6 +1936,35 @@
       label.textContent = isActive ? labels.activeStatus : labels.inactiveStatus;
     }
 
+    function renderHomeKeyCard() {
+      const labels = translations[appState.lang] || translations.ru;
+      const available = appState.subscriptionStatus === "active" && Boolean(appState.subscriptionUrl);
+      const value = document.getElementById("homeKeyValue");
+      if (value) value.textContent = available
+        ? (appState.homeKeyVisible ? appState.subscriptionUrl : "••••••••••••••••")
+        : labels.keyUnavailable;
+      const toggle = document.getElementById("homeKeyToggle");
+      if (toggle) {
+        toggle.disabled = !available;
+        toggle.textContent = appState.homeKeyVisible ? labels.hideKeyBtn : labels.showKeyBtn;
+      }
+      const copy = document.getElementById("homeKeyCopy");
+      if (copy) copy.disabled = !available;
+      updateSubscriptionStatusBadge("homeKeyStatusBadge", "homeKeyStatusLabel", available, labels);
+    }
+
+    function toggleHomeKey() {
+      if (appState.subscriptionStatus !== "active" || !appState.subscriptionUrl) return;
+      appState.homeKeyVisible = !appState.homeKeyVisible;
+      renderHomeKeyCard();
+    }
+
+    function copyHomeKey() {
+      if (appState.subscriptionStatus !== "active" || !appState.subscriptionUrl) return;
+      copyTextToClipboard(appState.subscriptionUrl);
+      showToast((translations[appState.lang] || translations.ru).keyCopied);
+    }
+
     function applySubscriptionState(data = {}) {
       const row = data.subscription || data.row || data;
       const status = row.status || data.status || "expired";
@@ -1929,6 +1991,9 @@
       const usedGb = usedBytes === 0 ? "0" : Number((usedBytes / (1024 ** 3)).toFixed(2)).toString();
       const usedLabel = usedGb + " ГБ";
       appState.subscriptionUrl = row.subscription_url || data.subscription_url || row.link || data.link || "";
+      if (appState.lastHomeKeyUrl !== appState.subscriptionUrl) appState.homeKeyVisible = false;
+      appState.lastHomeKeyUrl = appState.subscriptionUrl;
+      renderHomeKeyCard();
       appState.connectHandoffToken = data.connect_handoff_token || "";
       appState.subscriptionStatus = status;
       appState.subscriptionType = accessType;
@@ -2523,6 +2588,7 @@
       updateSubscriptionStatusBadge("homeTrialPill", "homeStatusLabel", active, dict);
       updateSubscriptionStatusBadge("profileStatusBadge", "profileStatusLabel", active, dict);
       updateSubscriptionStatusBadge("profileKeyStatusBadge", "profileKeyStatusLabel", active, dict);
+      renderHomeKeyCard();
 
       document.getElementById('activeLangName').textContent = `Выбран язык: ${dict.langLabel}`;
     }
