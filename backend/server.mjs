@@ -199,10 +199,11 @@ async function sendPaymentSuccessMessage(customer, durationDays, subscriptionUrl
     "",
     `Подписка активирована на ${durationDays} дней.`,
     "",
-    "🔑 Ключ подключения — нажмите на ссылку, чтобы импортировать его в Happ или INCY:",
-    `<a href="${safeUrl}">${safeKey}</a>`,
+    "🔑 Ключ подключения:",
+    `<a href="${safeUrl}">Нажмите сюда, чтобы автоматически импортировать ключ в VPN-приложение</a>`,
     "",
-    "Если приложение не установлено, на странице импорта можно открыть официальный сайт и скопировать ключ вручную."
+    "Если приложение не открылось, скопируйте ключ вручную:",
+    `<code>${safeKey}</code>`
   ].join("\n");
   const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: "POST",
