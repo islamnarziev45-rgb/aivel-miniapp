@@ -19,7 +19,8 @@ export function openSubscriptions(filename) {
       paid_plan_days INTEGER NOT NULL DEFAULT 30,
       access_kind TEXT NOT NULL DEFAULT 'paid',
       data_limit INTEGER NOT NULL DEFAULT 0,
-      trial_used INTEGER NOT NULL DEFAULT 0
+      trial_used INTEGER NOT NULL DEFAULT 0,
+      subscription_url TEXT
     );
     CREATE TABLE IF NOT EXISTS trials (
       customer TEXT PRIMARY KEY,
@@ -80,6 +81,9 @@ export function openSubscriptions(filename) {
     if (!subscriptionColumns.includes("trial_used")) {
       db.exec("ALTER TABLE subscriptions ADD COLUMN trial_used INTEGER NOT NULL DEFAULT 0");
     }
+    if (!subscriptionColumns.includes("subscription_url")) {
+      db.exec("ALTER TABLE subscriptions ADD COLUMN subscription_url TEXT");
+    }
     const orderColumns = db.prepare("PRAGMA table_info(orders)").all().map(column => column.name);
     if (!orderColumns.includes("duration_days")) {
       db.exec("ALTER TABLE orders ADD COLUMN duration_days INTEGER NOT NULL DEFAULT 30");
@@ -101,6 +105,7 @@ export function openSubscriptions(filename) {
     throw error;
   }
   const lookup = db.prepare("SELECT * FROM subscriptions WHERE customer = ?");
+  const saveSubscriptionUrl = db.prepare("UPDATE subscriptions SET subscription_url = ? WHERE customer = ?");
   const activeAt = db.prepare(
     "SELECT customer, credential, expires_at FROM subscriptions WHERE expires_at > ? ORDER BY expires_at"
   );
@@ -122,6 +127,8 @@ export function openSubscriptions(filename) {
   const insertReferral = db.prepare("INSERT OR IGNORE INTO referrals (invited_customer, referrer_customer, created_at) VALUES (?, ?, ?)");
   const markReferralRewarded = db.prepare("UPDATE referrals SET paid_at = ?, bonus_applied = 1 WHERE invited_customer = ? AND bonus_applied = 0");
   const insertTrial = db.prepare("INSERT INTO trials (customer, started_at) VALUES (?, ?)");
+  const deleteTrial = db.prepare("DELETE FROM trials WHERE customer = ? AND started_at = ?");
+  const deleteUnprovisionedTrial = db.prepare("DELETE FROM subscriptions WHERE customer = ? AND access_kind = 'trial' AND expires_at = ? AND subscription_url IS NULL");
   const lookupProviderOrder = db.prepare("SELECT * FROM orders WHERE provider_transaction_id = ?");
   const lookupPaymentNotification = db.prepare("SELECT payment_id FROM payment_notifications WHERE payment_id = ?");
   const markPaymentNotification = db.prepare("INSERT OR IGNORE INTO payment_notifications (payment_id, sent_at) VALUES (?, ?)");
@@ -338,8 +345,38 @@ export function openSubscriptions(filename) {
         throw error;
       }
     },
+    cancelUnprovisionedTrial(customer, startedAt) {
+      const account = String(customer);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const trial = lookupTrial.get(account);
+        if (!trial || Number(trial.started_at) !== Number(startedAt)) {
+          db.exec("COMMIT");
+          return false;
+        }
+        const expiry = Number(startedAt) + 2 * daySeconds;
+        const deleted = Number(deleteUnprovisionedTrial.run(account, expiry).changes) === 1;
+        if (!deleted) {
+          db.exec("COMMIT");
+          return false;
+        }
+        deleteTrial.run(account, Number(startedAt));
+        db.exec("COMMIT");
+        return true;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
     get(customer) {
       return lookup.get(String(customer));
+    },
+    saveSubscriptionUrl(customer, url) {
+      if (typeof url !== "string" || !url) return false;
+      return Number(saveSubscriptionUrl.run(url, String(customer)).changes) === 1;
+    },
+    getCachedSubscriptionUrl(customer) {
+      return lookup.get(String(customer))?.subscription_url || null;
     },
     listActive(now = Date.now() / 1000) {
       return activeAt.all(Math.floor(now));
@@ -349,4 +386,5 @@ export function openSubscriptions(filename) {
     }
   };
 }
+
 
