@@ -43,6 +43,15 @@ export function openSubscriptions(filename) {
       payment_id TEXT PRIMARY KEY,
       sent_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS payment_notification_outbox (
+      payment_id TEXT PRIMARY KEY,
+      customer TEXT NOT NULL,
+      duration_days INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      next_attempt_at INTEGER NOT NULL,
+      last_error TEXT
+    );
     CREATE TABLE IF NOT EXISTS orders (
       id TEXT PRIMARY KEY,
       customer TEXT NOT NULL,
@@ -116,6 +125,21 @@ export function openSubscriptions(filename) {
   const lookupProviderOrder = db.prepare("SELECT * FROM orders WHERE provider_transaction_id = ?");
   const lookupPaymentNotification = db.prepare("SELECT payment_id FROM payment_notifications WHERE payment_id = ?");
   const markPaymentNotification = db.prepare("INSERT OR IGNORE INTO payment_notifications (payment_id, sent_at) VALUES (?, ?)");
+  const pendingPaymentNotifications = db.prepare(
+    "SELECT payment_id, customer, duration_days, attempts FROM payment_notification_outbox WHERE next_attempt_at <= ? ORDER BY created_at LIMIT 20"
+  );
+  const lookupPaymentNotificationOutbox = db.prepare(
+    "SELECT attempts FROM payment_notification_outbox WHERE payment_id = ?"
+  );
+  const enqueuePaymentNotification = db.prepare(
+    "INSERT OR IGNORE INTO payment_notification_outbox (payment_id, customer, duration_days, created_at, next_attempt_at) VALUES (?, ?, ?, ?, ?)"
+  );
+  const deferPaymentNotification = db.prepare(
+    "UPDATE payment_notification_outbox SET attempts = ?, next_attempt_at = ?, last_error = ? WHERE payment_id = ?"
+  );
+  const deletePaymentNotificationOutbox = db.prepare(
+    "DELETE FROM payment_notification_outbox WHERE payment_id = ?"
+  );
   const bindProvider = db.prepare("UPDATE orders SET provider_transaction_id = ? WHERE id = ? AND provider_transaction_id IS NULL");
   const deleteOrder = db.prepare("DELETE FROM orders WHERE id = ? AND provider_transaction_id IS NULL AND payment_id IS NULL");
   const insertOrder = db.prepare(
@@ -162,7 +186,31 @@ export function openSubscriptions(filename) {
       return Boolean(lookupPaymentNotification.get(String(paymentId)));
     },
     markPaymentNotificationSent(paymentId, now = Date.now() / 1000) {
-      return Number(markPaymentNotification.run(String(paymentId), Math.floor(now)).changes) === 1;
+      const id = String(paymentId);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const changed = Number(markPaymentNotification.run(id, Math.floor(now)).changes) === 1;
+        deletePaymentNotificationOutbox.run(id);
+        db.exec("COMMIT");
+        return changed;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    getPendingPaymentNotifications(now = Date.now() / 1000) {
+      return pendingPaymentNotifications.all(Math.floor(now));
+    },
+    deferPaymentNotification(paymentId, error, now = Date.now() / 1000) {
+      const id = String(paymentId);
+      const row = lookupPaymentNotificationOutbox.get(id);
+      if (!row) return false;
+      const attempts = Number(row.attempts) + 1;
+      const delaySeconds = Math.min(3600, 15 * 2 ** Math.min(attempts - 1, 8));
+      const safeError = String(error || "delivery_failed").slice(0, 160);
+      return Number(deferPaymentNotification.run(
+        attempts, Math.floor(now) + delaySeconds, safeError, id
+      ).changes) === 1;
     },
     abandonOrder(orderId) {
       deleteOrder.run(orderId);
@@ -226,6 +274,11 @@ export function openSubscriptions(filename) {
         const subscription = lookup.get(account);
         const referral = lookupReferral.get(account);
         const referralBonus = referral?.bonus_applied ? lookup.get(referral.referrer_customer) : null;
+        if (!lookupPaymentNotification.get(String(paymentId))) {
+          enqueuePaymentNotification.run(
+            String(paymentId), account, order.duration_days, Math.floor(now), Math.floor(now)
+          );
+        }
         db.exec("COMMIT");
         return { subscription, referralBonus };
       } catch (error) {
