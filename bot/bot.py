@@ -536,7 +536,7 @@ async def show_home_menu(message: Message, referrer_id: str | None = None) -> No
         parse_mode="HTML",
         reply_markup=persistent_menu(),
     )
-    markup = inline_menu(referrer_id, show_trial=show_trial, show_video=not is_home_request)
+    markup = inline_menu(referrer_id, show_trial=show_trial, show_video=True)
     menu = await message.answer(
         "Выберите действие — кнопки ниже откроют нужный раздел:",
         reply_markup=markup,
