@@ -39,6 +39,10 @@ export function openSubscriptions(filename) {
       paid_at INTEGER,
       bonus_applied INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS payment_notifications (
+      payment_id TEXT PRIMARY KEY,
+      sent_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS orders (
       id TEXT PRIMARY KEY,
       customer TEXT NOT NULL,
@@ -110,6 +114,8 @@ export function openSubscriptions(filename) {
   const markReferralRewarded = db.prepare("UPDATE referrals SET paid_at = ?, bonus_applied = 1 WHERE invited_customer = ? AND bonus_applied = 0");
   const insertTrial = db.prepare("INSERT INTO trials (customer, started_at) VALUES (?, ?)");
   const lookupProviderOrder = db.prepare("SELECT * FROM orders WHERE provider_transaction_id = ?");
+  const lookupPaymentNotification = db.prepare("SELECT payment_id FROM payment_notifications WHERE payment_id = ?");
+  const markPaymentNotification = db.prepare("INSERT OR IGNORE INTO payment_notifications (payment_id, sent_at) VALUES (?, ?)");
   const bindProvider = db.prepare("UPDATE orders SET provider_transaction_id = ? WHERE id = ? AND provider_transaction_id IS NULL");
   const deleteOrder = db.prepare("DELETE FROM orders WHERE id = ? AND provider_transaction_id IS NULL AND payment_id IS NULL");
   const insertOrder = db.prepare(
@@ -151,6 +157,12 @@ export function openSubscriptions(filename) {
     },
     getOrderByProviderTransaction(transactionId) {
       return lookupProviderOrder.get(transactionId);
+    },
+    paymentNotificationSent(paymentId) {
+      return Boolean(lookupPaymentNotification.get(String(paymentId)));
+    },
+    markPaymentNotificationSent(paymentId, now = Date.now() / 1000) {
+      return Number(markPaymentNotification.run(String(paymentId), Math.floor(now)).changes) === 1;
     },
     abandonOrder(orderId) {
       deleteOrder.run(orderId);
