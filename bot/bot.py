@@ -576,7 +576,7 @@ async def send_my_key(message: Message, telegram_id: int) -> None:
     safe_subscription_url = html.escape(subscription_url)
     await message.answer(
         "🔑 <b>Твой ключ AIVEL VPN</b>\n\n"
-        f"<a href=\"{safe_connect_url}\">Нажмите сюда, чтобы автоматически импортировать ключ в VPN-приложение</a>\n\n"
+        f"<a href=\"{safe_connect_url}\">Нажмите сюда, чтобы автоматически импортировать 👈</a>\n\n"
         "Если приложение не открылось, скопируйте ключ вручную:\n"
         f"<code>{safe_subscription_url}</code>",
         parse_mode="HTML",
