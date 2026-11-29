@@ -221,6 +221,36 @@ async function sendPaymentSuccessMessage(customer, durationDays, subscriptionUrl
   if (!response.ok || !result.ok) throw new Error("telegram_send_message_failed");
 }
 
+async function deliverPendingPaymentNotifications() {
+  for (const item of subscriptions.getPendingPaymentNotifications()) {
+    if (paymentNoticesInProgress.has(item.payment_id)) continue;
+    paymentNoticesInProgress.add(item.payment_id);
+    try {
+      if (subscriptions.paymentNotificationSent(item.payment_id)) {
+        subscriptions.markPaymentNotificationSent(item.payment_id);
+        continue;
+      }
+      const account = subscriptions.get(item.customer);
+      if (!account || account.expires_at <= Math.floor(Date.now() / 1000)) {
+        throw new Error("subscription_unavailable_for_notification");
+      }
+      const subscriptionUrl = await marzban.sync(account);
+      await sendPaymentSuccessMessage(item.customer, item.duration_days, subscriptionUrl);
+      subscriptions.markPaymentNotificationSent(item.payment_id);
+      console.info(JSON.stringify({ event: "payment_success_message_sent", payment_id: item.payment_id }));
+    } catch (error) {
+      try {
+        subscriptions.deferPaymentNotification(item.payment_id, error?.message || "delivery_failed");
+      } catch (queueError) {
+        console.error(JSON.stringify({ event: "payment_notification_retry_schedule_failed", category: queueError?.message || "error" }));
+      }
+      console.warn(JSON.stringify({ event: "payment_success_message_retry_scheduled", payment_id: item.payment_id, category: error?.message || "error" }));
+    } finally {
+      paymentNoticesInProgress.delete(item.payment_id);
+    }
+  }
+}
+
 function bindReferral(customer, startParam) {
   const match = /^ref_([1-9]\d{0,15})$/.exec(startParam);
   if (match) subscriptions.registerReferral(customer, match[1]);
@@ -305,20 +335,9 @@ async function confirmCallback(callback) {
     amount: order.amount,
     paymentId: transaction.id
   }, Date.now() / 1000, order.duration_days);
-  const subscriptionUrl = await marzban.sync(result.subscription);
+  await marzban.sync(result.subscription);
   if (result.referralBonus) await marzban.sync(result.referralBonus);
-  if (subscriptionUrl && !subscriptions.paymentNotificationSent(transaction.id) &&
-      !paymentNoticesInProgress.has(transaction.id)) {
-    paymentNoticesInProgress.add(transaction.id);
-    try {
-      await sendPaymentSuccessMessage(order.customer, order.duration_days, subscriptionUrl);
-      subscriptions.markPaymentNotificationSent(transaction.id);
-    } catch (error) {
-      console.warn(JSON.stringify({ event: "payment_success_message_failed", category: error?.message || "error" }));
-    } finally {
-      paymentNoticesInProgress.delete(transaction.id);
-    }
-  }
+  await deliverPendingPaymentNotifications();
   return { received: true, confirmed: true };
 }
 
@@ -356,6 +375,15 @@ async function handle(request, response) {
     return;
   }
   if (request.method === "GET" && request.url === "/health") return json(response, 200, { status: "ok" });
+  if (request.method === "GET" && request.url === "/ready") {
+    try {
+      await marzban.check();
+      return json(response, 200, { status: "ready", dependencies: { marzban: "ok" } });
+    } catch (error) {
+      console.warn(JSON.stringify({ event: "readiness_check_failed", dependency: "marzban", category: error?.message || "error" }));
+      return json(response, 503, { status: "not_ready", dependencies: { marzban: "unavailable" } });
+    }
+  }
   if (request.method === "POST" && request.url === callbackPath) {
     if (!platega.isCallbackAuthorized(request.headers)) return json(response, 401, { error: "unauthorized" });
     try { return json(response, 200, await confirmCallback(await readJson(request))); }
@@ -451,8 +479,23 @@ const server = createServer((request, response) => {
   });
 });
 
-server.listen(port, host, () => console.info(JSON.stringify({ event: "aivel_api_started", host, port })));
+const paymentNotificationTimer = setInterval(() => {
+  void deliverPendingPaymentNotifications().catch(error => {
+    console.error(JSON.stringify({ event: "payment_notification_worker_failed", category: error?.message || "error" }));
+  });
+}, 15_000);
+paymentNotificationTimer.unref?.();
+
+server.listen(port, host, () => {
+  console.info(JSON.stringify({ event: "aivel_api_started", host, port }));
+  void deliverPendingPaymentNotifications().catch(error => {
+    console.error(JSON.stringify({ event: "payment_notification_worker_failed", category: error?.message || "error" }));
+  });
+});
 for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => server.close(() => { subscriptions.close(); process.exit(0); }));
+  process.on(signal, () => {
+    clearInterval(paymentNotificationTimer);
+    server.close(() => { subscriptions.close(); process.exit(0); });
+  });
 }
 

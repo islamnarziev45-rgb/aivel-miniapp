@@ -90,6 +90,12 @@ for attempt in $(seq 1 20); do
 done
 (( healthy == 1 )) || { podman logs --tail 60 "$CONTAINER" >&2; fail "Updated API health check failed."; }
 
+ready_status="$(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/ready" || true)"
+[[ "$ready_status" == "200" ]] || {
+  podman logs --tail 60 "$CONTAINER" >&2
+  fail "Updated API is alive, but Marzban readiness failed (HTTP ${ready_status}); previous container will be restored."
+}
+
 headers="$(curl -sS -D - -o /dev/null -X OPTIONS "http://127.0.0.1:${PORT}/miniapp/subscription" \
   -H "Origin: ${origin}" -H 'Access-Control-Request-Method: POST' \
   -H 'Access-Control-Request-Headers: content-type,x-telegram-init-data')"

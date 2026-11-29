@@ -92,6 +92,10 @@ export function createMarzbanClient({
   }
 
   return {
+    async check() {
+      await checked(await authorizedRequest("/api/system"));
+      return true;
+    },
     async getAccess(row) {
       const name = accountName(row);
       const response = await authorizedRequest(`/api/user/${name}`);
