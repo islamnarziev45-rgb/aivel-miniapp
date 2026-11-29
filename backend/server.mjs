@@ -200,7 +200,7 @@ async function sendPaymentSuccessMessage(customer, durationDays, subscriptionUrl
     `Подписка активирована на ${durationDays} дней.`,
     "",
     "🔑 Ключ подключения:",
-    `<a href="${safeUrl}">Нажмите сюда, чтобы автоматически импортировать ключ в VPN-приложение</a>`,
+    `<a href="${safeUrl}">Нажмите сюда, чтобы автоматически импортировать 👈</a>`,
     "",
     "Если приложение не открылось, скопируйте ключ вручную:",
     `<code>${safeKey}</code>`
