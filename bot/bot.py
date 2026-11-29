@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import html
 import os
 import re
 from urllib.request import Request, urlopen
@@ -491,6 +492,9 @@ def persistent_menu() -> ReplyKeyboardMarkup:
         keyboard=[
             [
                 KeyboardButton(text="Главный экран 🏠")
+            ],
+            [
+                KeyboardButton(text="🔑 Мой ключ")
             ]
         ],
         resize_keyboard=True,
@@ -551,6 +555,36 @@ async def show_home_button(message: Message) -> None:
     await show_home_menu(message)
 
 
+@dp.message(F.text == "🔑 Мой ключ")
+async def show_my_key(message: Message) -> None:
+    try:
+        result = await asyncio.to_thread(
+            api_post, "/bot/key", {"telegram_id": str(message.from_user.id)}
+        )
+    except Exception as error:
+        if getattr(error, "code", None) == 409:
+            await message.answer("Активного пробного доступа или подписки пока нет. Открой AIVEL VPN, чтобы подключить доступ.")
+        else:
+            await message.answer("Не удалось загрузить ключ сейчас. Попробуй ещё раз чуть позже.")
+        print(f"Key lookup failed: {type(error).__name__}", flush=True)
+        return
+
+    connect_url = result.get("connect_url")
+    subscription_url = result.get("subscription_url")
+    if not connect_url or not subscription_url:
+        await message.answer("Ключ пока недоступен. Открой Mini App или попробуй позже.")
+        return
+    safe_connect_url = html.escape(connect_url, quote=True)
+    safe_subscription_url = html.escape(subscription_url)
+    await message.answer(
+        "🔑 <b>Твой ключ AIVEL VPN</b>\n\n"
+        f"<a href=\"{safe_connect_url}\">Открыть импорт в VPN-клиенте</a>\n\n"
+        f"<code>{safe_subscription_url}</code>",
+        parse_mode="HTML",
+        disable_web_page_preview=True,
+    )
+
+
 async def main() -> None:
     if not BOT_TOKEN:
         raise RuntimeError("Set AIVEL_BOT_TOKEN in the service environment")
@@ -564,3 +598,4 @@ async def main() -> None:
 
 if __name__ == "__main__":
     asyncio.run(main())
+

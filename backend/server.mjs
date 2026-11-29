@@ -3,6 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { openSubscriptions, planAmounts } from "./source/subscriptions.mjs";
 import { createMarzbanClient } from "./source/marzban.mjs";
 import { createPlategaClient } from "./source/platega.mjs";
+import { createPaymentCallback } from "./source/payment-callback.mjs";
 
 const env = process.env;
 const port = Number(env.AIVEL_API_PORT || 8080);
@@ -234,7 +235,7 @@ async function deliverPendingPaymentNotifications() {
       if (!account || account.expires_at <= Math.floor(Date.now() / 1000)) {
         throw new Error("subscription_unavailable_for_notification");
       }
-      const subscriptionUrl = await marzban.sync(account);
+      const subscriptionUrl = await syncMarzbanSubscription(account);
       await sendPaymentSuccessMessage(item.customer, item.duration_days, subscriptionUrl);
       subscriptions.markPaymentNotificationSent(item.payment_id);
       console.info(JSON.stringify({ event: "payment_success_message_sent", payment_id: item.payment_id }));
@@ -260,90 +261,95 @@ function statsFor(customer) {
   return subscriptions.getReferralStats(customer);
 }
 
+async function syncMarzbanSubscription(row) {
+  const link = await marzban.sync(row);
+  if (link) subscriptions.saveSubscriptionUrl(row.customer, link);
+  return link;
+}
+
+function canUseCachedSubscription(error) {
+  const message = String(error?.message || "");
+  return !/suspended|different subscription|unexpected subscription address|did not return an active subscription|Invalid subscription|Invalid key expiry/i.test(message);
+}
+
 async function describe(customer, startParam = "") {
   bindReferral(customer, startParam);
   let row = subscriptions.get(customer);
   const now = Math.floor(Date.now() / 1000);
   let active = Boolean(row && row.expires_at > now);
   let panelAccess = null;
-  if (active && row.access_kind === "trial") {
-    panelAccess = await marzban.getAccess(row);
-    if (!panelAccess.status) {
-      const link = await marzban.sync(row);
+  let marzbanDegraded = false;
+  try {
+    if (active && row.access_kind === "trial") {
       panelAccess = await marzban.getAccess(row);
-      panelAccess.link = link;
-    }
-    const limitReached = Number(row.data_limit || 0) > 0 &&
-      Number(panelAccess.usedTraffic || 0) >= Number(row.data_limit);
-    if (panelAccess.status !== "active" || limitReached) {
-      await marzban.expireTrial(row).catch(() => null);
-      row = subscriptions.expireTrial(customer, now);
-      active = false;
-      panelAccess = null;
-    } else {
-      const link = await marzban.sync(row);
-      panelAccess = await marzban.getAccess(row);
-      const usedLimitAfterSync = Number(row.data_limit || 0) > 0 &&
+      if (!panelAccess.status) {
+        const link = await syncMarzbanSubscription(row);
+        panelAccess = await marzban.getAccess(row);
+        panelAccess.link = link;
+      }
+      const limitReached = Number(row.data_limit || 0) > 0 &&
         Number(panelAccess.usedTraffic || 0) >= Number(row.data_limit);
-      if (panelAccess.status !== "active" || usedLimitAfterSync) {
+      if (panelAccess.status !== "active" || limitReached) {
         await marzban.expireTrial(row).catch(() => null);
         row = subscriptions.expireTrial(customer, now);
         active = false;
         panelAccess = null;
       } else {
-        panelAccess.link = link;
+        const link = await syncMarzbanSubscription(row);
+        panelAccess = await marzban.getAccess(row);
+        const usedLimitAfterSync = Number(row.data_limit || 0) > 0 &&
+          Number(panelAccess.usedTraffic || 0) >= Number(row.data_limit);
+        if (panelAccess.status !== "active" || usedLimitAfterSync) {
+          await marzban.expireTrial(row).catch(() => null);
+          row = subscriptions.expireTrial(customer, now);
+          active = false;
+          panelAccess = null;
+        } else {
+          panelAccess.link = link;
+        }
       }
+    } else if (active) {
+      const link = await syncMarzbanSubscription(row);
+      panelAccess = await marzban.getAccess(row);
+      panelAccess.link = link;
     }
-  } else if (active) {
-    const link = await marzban.sync(row);
-    panelAccess = await marzban.getAccess(row);
-    panelAccess.link = link;
+  } catch (error) {
+    if (!canUseCachedSubscription(error)) throw error;
+    marzbanDegraded = true;
+    panelAccess = null;
+    console.warn(JSON.stringify({
+      event: "marzban_subscription_cache_used",
+      customer: String(customer),
+      category: error?.message || "error"
+    }));
   }
   const trialAvailable = subscriptions.canStartTrial(customer, now);
   if (!trialAvailable) await hideTrialButton(customer);
   const referrals = statsFor(customer);
+  const cachedUrl = active ? subscriptions.getCachedSubscriptionUrl(customer) : null;
   return {
     status: active ? "active" : "expired",
     access_type: row?.access_kind || null,
     trial_available: trialAvailable,
     remaining_seconds: active ? row.expires_at - now : 0,
-    subscription_url: panelAccess?.link || null,
+    subscription_url: active ? (panelAccess?.link || cachedUrl || null) : null,
+    marzban_status: marzbanDegraded ? "degraded" : "ok",
     data_limit: row?.data_limit ?? 0,
     used_traffic: panelAccess?.usedTraffic ?? 0,
     referral: referrals
   };
 }
 
-function amountMatches(transaction, order) {
-  const details = transaction?.paymentDetails;
-  if (!details || details.currency !== order.currency || !Number.isFinite(Number(details.amount))) return false;
-  return Math.round(Number(details.amount) * 100) === order.amount;
-}
-
-async function confirmCallback(callback) {
-  const transactionId = callback?.transactionId || callback?.transaction_id || callback?.id;
-  if (typeof transactionId !== "string" || !transactionId) throw new Error("invalid_callback");
-  const transaction = await platega.getTransaction(transactionId);
-  if (transaction.id !== transactionId) throw new Error("invalid_callback");
-  if (transaction.status !== "CONFIRMED") return { received: true, confirmed: false };
-  const order = subscriptions.getOrderByProviderTransaction(transactionId);
-  if (!order || transaction.payload !== order.id || !amountMatches(transaction, order)) throw new Error("invalid_callback");
-  const result = subscriptions.confirmPayment({
-    orderId: order.id,
-    customer: order.customer,
-    currency: order.currency,
-    amount: order.amount,
-    paymentId: transaction.id
-  }, Date.now() / 1000, order.duration_days);
-  await marzban.sync(result.subscription);
-  if (result.referralBonus) await marzban.sync(result.referralBonus);
-  await deliverPendingPaymentNotifications();
-  return { received: true, confirmed: true };
-}
+const confirmCallback = createPaymentCallback({
+  platega,
+  subscriptions,
+  syncSubscription: syncMarzbanSubscription,
+  deliverPendingPaymentNotifications
+});
 
 async function handle(request, response) {
   const origin = request.headers.origin;
-  if (request.method === "POST" && ["/bot/trial-status", "/bot/register-menu"].includes(request.url)) {
+  if (request.method === "POST" && ["/bot/trial-status", "/bot/register-menu", "/bot/key"].includes(request.url)) {
     if (!isBotAuthorized(request)) return json(response, 401, { error: "unauthorized" });
     try {
       const body = await readJson(request, 8192);
@@ -352,6 +358,18 @@ async function handle(request, response) {
       if (request.url === "/bot/trial-status") {
         const data = await describe(customer);
         return json(response, 200, { trial_available: data.trial_available });
+      }
+      if (request.url === "/bot/key") {
+        const data = await describe(customer);
+        if (data.status !== "active" || !data.subscription_url) {
+          return json(response, 409, { error: "key_unavailable" });
+        }
+        const connectUrl = new URL(connectPagePath, allowedOrigin.origin);
+        connectUrl.hash = "key=" + Buffer.from(data.subscription_url, "utf8").toString("base64url");
+        return json(response, 200, {
+          subscription_url: data.subscription_url,
+          connect_url: connectUrl.href
+        });
       }
       const chatId = String(body.chat_id || "");
       const messageId = Number(body.message_id);
@@ -424,13 +442,20 @@ async function handle(request, response) {
     if (request.url === "/miniapp/trial") {
       bindReferral(telegram.id, telegram.startParam);
       const trial = subscriptions.startTrial(telegram.id);
-      const link = await marzban.sync(trial.row);
-      const data = await describe(telegram.id);
-      if (data.status !== "active" || data.access_type !== "trial" || !data.subscription_url) {
-        return json(response, 409, { error: "trial_not_available" }, cors);
+      const trialStartedAt = trial.row.expires_at - 2 * 24 * 60 * 60;
+      try {
+        const link = await syncMarzbanSubscription(trial.row);
+        const data = await describe(telegram.id);
+        if (data.status !== "active" || data.access_type !== "trial" || !data.subscription_url) {
+          if (trial.created) subscriptions.cancelUnprovisionedTrial(telegram.id, trialStartedAt);
+          return json(response, 409, { error: "trial_not_available" }, cors);
+        }
+        data.subscription_url = link || data.subscription_url;
+        return json(response, 200, data, cors);
+      } catch (error) {
+        if (trial.created) subscriptions.cancelUnprovisionedTrial(telegram.id, trialStartedAt);
+        throw error;
       }
-      data.subscription_url = link;
-      return json(response, 200, data, cors);
     }
     if (request.url === "/miniapp/create-payment") {
       const body = await readJson(request);
@@ -498,4 +523,5 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     server.close(() => { subscriptions.close(); process.exit(0); });
   });
 }
+
 

@@ -8,7 +8,8 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "check": "node --check server.mjs && node --check source/subscriptions.mjs && node --check source/marzban.mjs && node --check source/platega.mjs"
+    "check": "node --check server.mjs && node --check source/subscriptions.mjs && node --check source/marzban.mjs && node --check source/platega.mjs && node --check source/payment-callback.mjs",
+    "test": "node --test"
   }
 }
 

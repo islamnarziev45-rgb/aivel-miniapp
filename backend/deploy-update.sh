@@ -14,7 +14,7 @@ UNIT_FILE="/etc/systemd/system/${SERVICE}"
 
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-for command in podman curl cp mkdir date grep sed head mv seq sleep systemctl journalctl; do
+for command in podman curl cp mkdir date grep sed head mv seq sleep systemctl journalctl find; do
   command -v "$command" >/dev/null || fail "Missing command: $command"
 done
 
@@ -44,8 +44,14 @@ rollback_container="${CONTAINER}-rollback-${timestamp}"
 old_renamed=0
 new_created=0
 
-RAW_BASE="https://raw.githubusercontent.com/islamnarziev45-rgb/aivel-miniapp/main/backend"
-for file in Containerfile server.mjs source/subscriptions.mjs source/marzban.mjs source/platega.mjs; do
+RELEASE_SHA="${AIVEL_RELEASE_SHA:-}"
+if [[ ! "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+  RELEASE_SHA="$(curl -fsSL --max-time 10 https://api.github.com/repos/islamnarziev45-rgb/aivel-miniapp/commits/main | sed -n 's/.*"sha": "\([0-9a-f]\{40\}\)".*/\1/p' | head -n 1)"
+fi
+[[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "Could not resolve an immutable Git commit for this deployment."
+printf 'Deploying AIVEL source commit %s\n' "$RELEASE_SHA"
+RAW_BASE="https://raw.githubusercontent.com/islamnarziev45-rgb/aivel-miniapp/${RELEASE_SHA}/backend"
+for file in Containerfile server.mjs source/subscriptions.mjs source/marzban.mjs source/platega.mjs source/payment-callback.mjs; do
   curl -fsSL "${RAW_BASE}/${file}" -o "${SCRIPT_DIR}/${file}.new"
   mv "${SCRIPT_DIR}/${file}.new" "${SCRIPT_DIR}/${file}"
 done
@@ -128,4 +134,6 @@ if (( bot_was_active )); then
 fi
 
 trap - EXIT
-printf 'Updated API is healthy. Previous container retained as %s. Database backup: %s\n' "$rollback_container" "$backup_dir"
+find /opt/aivel-closed-test/backups -mindepth 1 -maxdepth 1 -type d -name 'update-*' -mtime +14 -exec rm -rf -- {} +
+printf 'Updated API is healthy. Source commit: %s. Previous container retained as %s. Database backup: %s\n' "$RELEASE_SHA" "$rollback_container" "$backup_dir"
+

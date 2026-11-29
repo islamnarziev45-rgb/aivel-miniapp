@@ -1,0 +1,30 @@
+name: Backend checks
+on:
+  push:
+    paths:
+      - "backend/**"
+      - "bot/bot.py"
+      - ".github/workflows/backend-check.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "bot/bot.py"
+      - ".github/workflows/backend-check.yml"
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - run: python -m py_compile bot/bot.py
+      - run: bash -n backend/deploy-update.sh
+      - run: npm test
+        working-directory: backend
+      - run: npm run check
+        working-directory: backend
+
