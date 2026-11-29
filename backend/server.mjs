@@ -26,6 +26,7 @@ if (allowedOrigin.protocol !== "https:" || allowedOrigin.pathname !== "/" || all
 
 const subscriptions = openSubscriptions(databasePath);
 const connectHandoffs = new Map();
+const paymentNoticesInProgress = new Set();
 const connectHandoffTtlMs = 30 * 60 * 1000;
 const marzban = createMarzbanClient({
   apiOrigin: env.AIVEL_MARZBAN_API || env.AIVEL_MARZBAN_API_ORIGIN || "http://127.0.0.1:8000",
@@ -306,12 +307,16 @@ async function confirmCallback(callback) {
   }, Date.now() / 1000, order.duration_days);
   const subscriptionUrl = await marzban.sync(result.subscription);
   if (result.referralBonus) await marzban.sync(result.referralBonus);
-  if (subscriptionUrl && !subscriptions.paymentNotificationSent(transaction.id)) {
+  if (subscriptionUrl && !subscriptions.paymentNotificationSent(transaction.id) &&
+      !paymentNoticesInProgress.has(transaction.id)) {
+    paymentNoticesInProgress.add(transaction.id);
     try {
       await sendPaymentSuccessMessage(order.customer, order.duration_days, subscriptionUrl);
       subscriptions.markPaymentNotificationSent(transaction.id);
     } catch (error) {
       console.warn(JSON.stringify({ event: "payment_success_message_failed", category: error?.message || "error" }));
+    } finally {
+      paymentNoticesInProgress.delete(transaction.id);
     }
   }
   return { received: true, confirmed: true };
