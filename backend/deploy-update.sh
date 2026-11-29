@@ -2,6 +2,8 @@
 set -Eeuo pipefail
 
 SERVICE="aivel-vpn-api.service"
+BOT_SERVICE="aivel-vpn-bot-standalone.service"
+BOT_CONTAINER="aivel-vpn-bot-standalone"
 CONTAINER="aivel-vpn-api"
 IMAGE="localhost/aivel-vpn-api:update-$(date +%Y%m%d-%H%M%S)"
 ENV_FILE="/opt/aivel-closed-test/bridge.env"
@@ -12,7 +14,7 @@ UNIT_FILE="/etc/systemd/system/${SERVICE}"
 
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-for command in podman curl cp mkdir date grep sed head mv seq sleep systemctl; do
+for command in podman curl cp mkdir date grep sed head mv seq sleep systemctl journalctl; do
   command -v "$command" >/dev/null || fail "Missing command: $command"
 done
 
@@ -22,6 +24,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [[ -d "$DATA_DIR" && -f "$DB_FILE" ]] || fail "Existing database not found at $DB_FILE; refusing update."
 [[ -f "$UNIT_FILE" ]] || fail "Systemd unit not found: $UNIT_FILE"
 systemctl is-active --quiet "$SERVICE" || fail "$SERVICE is not active; inspect the service before updating."
+bot_was_active=0
+if systemctl is-active --quiet "$BOT_SERVICE"; then bot_was_active=1; fi
 podman container exists "$CONTAINER" || fail "Running API container $CONTAINER was not found."
 podman inspect --format '{{.State.Running}}' "$CONTAINER" | grep -qx true || fail "API container is not running."
 
@@ -56,8 +60,12 @@ rollback() {
     if (( new_created )); then podman rm -f "$CONTAINER" >/dev/null 2>&1 || true; fi
     if (( old_renamed )); then
       podman rename "$rollback_container" "$CONTAINER" >/dev/null 2>&1 || true
-      systemctl reset-failed "$SERVICE" >/dev/null 2>&1 || true
-      systemctl start "$SERVICE" >/dev/null 2>&1 || true
+    fi
+    systemctl reset-failed "$SERVICE" >/dev/null 2>&1 || true
+    systemctl start "$SERVICE" >/dev/null 2>&1 || true
+    if (( bot_was_active )); then
+      systemctl reset-failed "$BOT_SERVICE" >/dev/null 2>&1 || true
+      systemctl start "$BOT_SERVICE" >/dev/null 2>&1 || true
     fi
   fi
   exit "$status"
@@ -101,6 +109,23 @@ headers="$(curl -sS -D - -o /dev/null -X OPTIONS "http://127.0.0.1:${PORT}/minia
   -H 'Access-Control-Request-Headers: content-type,x-telegram-init-data')"
 grep -Fqi "Access-Control-Allow-Origin: ${origin}" <<<"$headers" || fail "Mini App CORS check failed."
 systemctl is-active --quiet "$SERVICE" || fail "Updated API service is not active."
+
+if (( bot_was_active )); then
+  systemctl start "$BOT_SERVICE"
+  bot_healthy=0
+  for attempt in $(seq 1 15); do
+    if systemctl is-active --quiet "$BOT_SERVICE" &&
+       podman inspect --format '{{.State.Running}}' "$BOT_CONTAINER" 2>/dev/null | grep -qx true; then
+      bot_healthy=1
+      break
+    fi
+    sleep 1
+  done
+  (( bot_healthy == 1 )) || {
+    journalctl -u "$BOT_SERVICE" -n 40 --no-pager >&2 || true
+    fail "API is healthy, but the previously active bot did not restart."
+  }
+fi
 
 trap - EXIT
 printf 'Updated API is healthy. Previous container retained as %s. Database backup: %s\n' "$rollback_container" "$backup_dir"
