@@ -38,7 +38,8 @@ export function openSubscriptions(filename) {
       referrer_customer TEXT NOT NULL,
       created_at INTEGER NOT NULL,
       paid_at INTEGER,
-      bonus_applied INTEGER NOT NULL DEFAULT 0
+      bonus_applied INTEGER NOT NULL DEFAULT 0,
+      bonus_days INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS payment_notifications (
       payment_id TEXT PRIMARY KEY,
@@ -84,6 +85,11 @@ export function openSubscriptions(filename) {
     if (!subscriptionColumns.includes("subscription_url")) {
       db.exec("ALTER TABLE subscriptions ADD COLUMN subscription_url TEXT");
     }
+    const referralColumns = db.prepare("PRAGMA table_info(referrals)").all().map(column => column.name);
+    if (!referralColumns.includes("bonus_days")) {
+      db.exec("ALTER TABLE referrals ADD COLUMN bonus_days INTEGER NOT NULL DEFAULT 0");
+      db.exec("UPDATE referrals SET bonus_days = 3 WHERE bonus_applied = 1 AND bonus_days = 0");
+    }
     const orderColumns = db.prepare("PRAGMA table_info(orders)").all().map(column => column.name);
     if (!orderColumns.includes("duration_days")) {
       db.exec("ALTER TABLE orders ADD COLUMN duration_days INTEGER NOT NULL DEFAULT 30");
@@ -121,11 +127,11 @@ export function openSubscriptions(filename) {
   const lookupReferral = db.prepare("SELECT * FROM referrals WHERE invited_customer = ?");
   const referralStats = db.prepare(`
     SELECT COUNT(*) AS invited_count,
-      COALESCE(SUM(CASE WHEN bonus_applied = 1 THEN 3 ELSE 0 END), 0) AS earned_days
+      COALESCE(SUM(bonus_days), 0) AS earned_days
     FROM referrals WHERE referrer_customer = ?
   `);
   const insertReferral = db.prepare("INSERT OR IGNORE INTO referrals (invited_customer, referrer_customer, created_at) VALUES (?, ?, ?)");
-  const markReferralRewarded = db.prepare("UPDATE referrals SET paid_at = ?, bonus_applied = 1 WHERE invited_customer = ? AND bonus_applied = 0");
+  const markReferralRewarded = db.prepare("UPDATE referrals SET paid_at = ?, bonus_applied = 1, bonus_days = 7 WHERE invited_customer = ? AND bonus_applied = 0");
   const insertTrial = db.prepare("INSERT INTO trials (customer, started_at) VALUES (?, ?)");
   const deleteTrial = db.prepare("DELETE FROM trials WHERE customer = ? AND started_at = ?");
   const deleteUnprovisionedTrial = db.prepare("DELETE FROM subscriptions WHERE customer = ? AND access_kind = 'trial' AND expires_at = ? AND subscription_url IS NULL");
@@ -272,9 +278,9 @@ export function openSubscriptions(filename) {
           const referral = lookupReferral.get(account);
           if (referral && !referral.bonus_applied) {
             const referrer = lookup.get(referral.referrer_customer);
-            const bonusUntil = Math.max(Math.floor(now), referrer?.paid_until ?? referrer?.expires_at ?? 0) + 3 * daySeconds;
+            const bonusUntil = Math.max(Math.floor(now), referrer?.paid_until ?? referrer?.expires_at ?? 0) + 7 * daySeconds;
             upsert.run(referral.referrer_customer, referrer?.credential ?? randomUUID(), bonusUntil, bonusUntil,
-              3, "paid", 0, referrer?.trial_used ?? 0);
+              7, "paid", 0, referrer?.trial_used ?? 0);
             markReferralRewarded.run(Math.floor(now), account);
           }
         }
