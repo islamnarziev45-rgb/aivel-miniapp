@@ -644,11 +644,11 @@
             </div>
             <div class="my-2 min-w-0">
               <div class="text-sm font-extrabold text-white" data-i18n="vpnKeyTitle">VPN-ключ</div>
-              <button id="homeKeyValue" type="button" onclick="connectConfigAction(event)" class="block w-full text-left text-[11px] text-slate-400 truncate mt-1 hover:text-white transition" dir="auto" aria-label="Импортировать VPN-ключ">••••••••••••••••</button>
+              <button id="homeKeyValue" type="button" onclick="connectConfigAction(event)" class="block w-full max-h-14 overflow-y-auto text-left text-[9px] leading-3 text-slate-300 break-all mt-1 hover:text-white transition" dir="auto" aria-label="Открыть импорт VPN-ключа">Ключ появится после активации доступа</button>
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <button id="homeKeyToggle" onclick="toggleHomeKey()" class="alive-cta w-full py-2 rounded-xl text-[11px] font-extrabold text-white transition disabled:opacity-50" data-i18n="showKeyBtn" disabled>Показать ключ</button>
-              <button id="homeKeyCopy" onclick="copyHomeKey()" class="alive-cta alive-cta-green w-full py-2 rounded-xl text-[11px] font-extrabold text-white transition disabled:opacity-50" data-i18n="copyBtn" disabled>Скопировать</button>
+              <button id="homeKeyCopy" onclick="copyHomeKey()" class="w-full py-2 rounded-xl bg-white/10 text-[11px] font-extrabold text-white transition disabled:opacity-50" data-i18n="copyBtn" disabled>Скопировать</button>
+              <button id="homeKeyConnect" onclick="connectConfigAction(event)" class="alive-cta w-full py-2 rounded-xl text-[11px] font-extrabold text-white transition disabled:opacity-50" data-i18n="connectBtn" disabled>Подключить</button>
             </div>
           </div>
         </div>
@@ -958,20 +958,6 @@
           </button>
         </div>
 
-        <div id="profileKeyCard" class="glass-panel rounded-2xl p-4 space-y-3 hidden">
-          <div class="flex items-center justify-between gap-3">
-            <div>
-              <div class="text-sm font-bold text-white">Ссылка подключения</div>
-              <div class="text-xs text-slate-400">Ваш личный ключ AIVEL VPN</div>
-            </div>
-            <span id="profileKeyStatusBadge" class="subscription-status is-active"><span id="profileKeyStatusLabel">Активна</span></span>
-          </div>
-          <div id="profileKeyValue" class="max-h-20 overflow-auto rounded-xl bg-black/30 border border-white/10 p-3 text-xs text-slate-200 break-all select-all"></div>
-          <div class="grid grid-cols-2 gap-2">
-            <button onclick="copyTextToClipboard(appState.subscriptionUrl); showToast('Ссылка подключения скопирована')" class="py-2.5 rounded-xl bg-white/10 text-xs font-bold text-white">Скопировать</button>
-            <button onclick="navigateTab('install')" class="py-2.5 rounded-xl alive-cta text-xs font-bold text-white">Подключить</button>
-          </div>
-        </div>
 
         <div class="glass-panel rounded-2xl divide-y divide-white/10">
           <button onclick="openSubscreen('traffic')" class="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.03] transition">
@@ -1401,8 +1387,6 @@
       theme: 'dark',
       lowVision: false,
       subscriptionUrl: "",
-      homeKeyVisible: false,
-      lastHomeKeyUrl: "",
       connectHandoffToken: "",
       subscriptionStatus: "loading",
       subscriptionType: "trial",
@@ -1940,23 +1924,15 @@
       const labels = translations[appState.lang] || translations.ru;
       const available = appState.subscriptionStatus === "active" && Boolean(appState.subscriptionUrl);
       const value = document.getElementById("homeKeyValue");
-      if (value) value.textContent = available
-        ? (appState.homeKeyVisible ? appState.subscriptionUrl : "••••••••••••••••")
-        : labels.keyUnavailable;
-      const toggle = document.getElementById("homeKeyToggle");
-      if (toggle) {
-        toggle.disabled = !available;
-        toggle.textContent = appState.homeKeyVisible ? labels.hideKeyBtn : labels.showKeyBtn;
+      if (value) {
+        value.textContent = available ? appState.subscriptionUrl : labels.keyUnavailable;
+        value.disabled = !available;
       }
       const copy = document.getElementById("homeKeyCopy");
       if (copy) copy.disabled = !available;
+      const connect = document.getElementById("homeKeyConnect");
+      if (connect) connect.disabled = !available;
       updateSubscriptionStatusBadge("homeKeyStatusBadge", "homeKeyStatusLabel", available, labels);
-    }
-
-    function toggleHomeKey() {
-      if (appState.subscriptionStatus !== "active" || !appState.subscriptionUrl) return;
-      appState.homeKeyVisible = !appState.homeKeyVisible;
-      renderHomeKeyCard();
     }
 
     function copyHomeKey() {
@@ -1991,17 +1967,11 @@
       const usedGb = usedBytes === 0 ? "0" : Number((usedBytes / (1024 ** 3)).toFixed(2)).toString();
       const usedLabel = usedGb + " ГБ";
       appState.subscriptionUrl = row.subscription_url || data.subscription_url || row.link || data.link || "";
-      if (appState.lastHomeKeyUrl !== appState.subscriptionUrl) appState.homeKeyVisible = false;
-      appState.lastHomeKeyUrl = appState.subscriptionUrl;
-      renderHomeKeyCard();
       appState.connectHandoffToken = data.connect_handoff_token || "";
       appState.subscriptionStatus = status;
       appState.subscriptionType = accessType;
       appState.trialActivated = status === "active" && accessType === "trial";
-      const keyCard = document.getElementById("profileKeyCard");
-      if (keyCard) keyCard.classList.toggle("hidden", status !== "active" || !appState.subscriptionUrl);
-      const keyValue = document.getElementById("profileKeyValue");
-      if (keyValue) keyValue.textContent = appState.subscriptionUrl;
+      renderHomeKeyCard();
       const d1 = document.getElementById("homeDaysVal"); if (d1) d1.textContent = String(days);
       const d2 = document.getElementById("profileDaysLeft"); if (d2) d2.textContent = String(days);
       updateDayWords(appState.lang, labels);
@@ -2020,7 +1990,6 @@
       }
       updateSubscriptionStatusBadge("homeTrialPill", "homeStatusLabel", isActive, labels);
       updateSubscriptionStatusBadge("profileStatusBadge", "profileStatusLabel", isActive, labels);
-      updateSubscriptionStatusBadge("profileKeyStatusBadge", "profileKeyStatusLabel", isActive, labels);
       const referral = data.referral || {};
       const invited = document.getElementById("refInvitedCount"); if (invited) invited.textContent = String(Number(referral.invited_count ?? 0));
       const earned = document.getElementById("refEarnedDays"); if (earned) earned.textContent = String(Number(referral.earned_days ?? 0));
@@ -2587,7 +2556,6 @@
       const homeAccess = document.getElementById("homeAccessTypeTitle"); if (homeAccess) homeAccess.textContent = homeTitle;
       updateSubscriptionStatusBadge("homeTrialPill", "homeStatusLabel", active, dict);
       updateSubscriptionStatusBadge("profileStatusBadge", "profileStatusLabel", active, dict);
-      updateSubscriptionStatusBadge("profileKeyStatusBadge", "profileKeyStatusLabel", active, dict);
       renderHomeKeyCard();
 
       document.getElementById('activeLangName').textContent = `Выбран язык: ${dict.langLabel}`;
