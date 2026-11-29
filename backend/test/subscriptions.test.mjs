@@ -66,7 +66,20 @@ test("confirmed payment is idempotent and queues a key notice", (t) => {
   db.close();
 });
 
-test("legacy referral rewards remain recorded as three days during migration", (t) => {\n  const directory = mkdtempSync(join(tmpdir(), "aivel-referral-migration-"));\n  const filename = join(directory, "orders.sqlite");\n  const legacy = new DatabaseSync(filename);\n  legacy.exec("CREATE TABLE referrals (invited_customer TEXT PRIMARY KEY, referrer_customer TEXT NOT NULL, created_at INTEGER NOT NULL, paid_at INTEGER, bonus_applied INTEGER NOT NULL DEFAULT 0);");\n  legacy.prepare("INSERT INTO referrals (invited_customer, referrer_customer, created_at, paid_at, bonus_applied) VALUES (?, ?, ?, ?, ?)").run("222", "111", 100, 200, 1);\n  legacy.close();\n  const db = openSubscriptions(filename);\n  assert.deepEqual(db.getReferralStats("111"), { invited_count: 1, earned_days: 3 });\n  db.close();\n  t.after(() => rmSync(directory, { recursive: true, force: true }));\n});\n\ntest("a referred customer's first confirmed payment awards seven days", (t) => {
+test("legacy referral rewards remain recorded as three days during migration", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "aivel-referral-migration-"));
+  const filename = join(directory, "orders.sqlite");
+  const legacy = new DatabaseSync(filename);
+  legacy.exec("CREATE TABLE referrals (invited_customer TEXT PRIMARY KEY, referrer_customer TEXT NOT NULL, created_at INTEGER NOT NULL, paid_at INTEGER, bonus_applied INTEGER NOT NULL DEFAULT 0);");
+  legacy.prepare("INSERT INTO referrals (invited_customer, referrer_customer, created_at, paid_at, bonus_applied) VALUES (?, ?, ?, ?, ?)").run("222", "111", 100, 200, 1);
+  legacy.close();
+  const db = openSubscriptions(filename);
+  assert.deepEqual(db.getReferralStats("111"), { invited_count: 1, earned_days: 3 });
+  db.close();
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+});
+
+test("a referred customer's first confirmed payment awards seven days", (t) => {
   const { db } = newDatabase(t);
   const now = 1_800_000_000;
   assert.equal(db.registerReferral("222", "111", now), true);
