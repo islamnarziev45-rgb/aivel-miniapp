@@ -10,7 +10,7 @@ SCRIPT_DIR="/opt/aivel-vpn-miniapp/bot"
 IMAGE="localhost/aivel-vpn-bot:update-$(date +%Y%m%d-%H%M%S)"
 
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-for command in curl podman systemctl date mv grep sleep seq journalctl; do
+for command in curl podman systemctl date mv grep sleep seq journalctl cp; do
   command -v "$command" >/dev/null || fail "Missing command: $command"
 done
 [[ -f "$BOT_ENV" ]] || fail "Missing protected bot env file: $BOT_ENV"
@@ -25,6 +25,8 @@ for file in bot.py Containerfile requirements.txt; do
   curl -fsSL "${RAW_BASE}/${file}" -o "${SCRIPT_DIR}/${file}.new"
   mv "${SCRIPT_DIR}/${file}.new" "${SCRIPT_DIR}/${file}"
 done
+[[ -s "${BOT_DIR}/READY.mp4" ]] || fail "Missing video file: ${BOT_DIR}/READY.mp4"
+cp "${BOT_DIR}/READY.mp4" "${SCRIPT_DIR}/READY.mp4"
 podman build --pull=never -t "$IMAGE" -f "$SCRIPT_DIR/Containerfile" "$SCRIPT_DIR"
 
 timestamp="$(date +%Y%m%d-%H%M%S)"
