@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -62,6 +63,33 @@ test("confirmed payment is idempotent and queues a key notice", (t) => {
   assert.equal(db.getPendingPaymentNotifications(now + 10).length, 1);
   assert.equal(db.markPaymentNotificationSent("tx-once", now + 11), true);
   assert.equal(db.getPendingPaymentNotifications(now + 12).length, 0);
+  db.close();
+});
+
+test("legacy referral rewards remain recorded as three days during migration", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "aivel-referral-migration-"));
+  const filename = join(directory, "orders.sqlite");
+  const legacy = new DatabaseSync(filename);
+  legacy.exec("CREATE TABLE referrals (invited_customer TEXT PRIMARY KEY, referrer_customer TEXT NOT NULL, created_at INTEGER NOT NULL, paid_at INTEGER, bonus_applied INTEGER NOT NULL DEFAULT 0);");
+  legacy.prepare("INSERT INTO referrals (invited_customer, referrer_customer, created_at, paid_at, bonus_applied) VALUES (?, ?, ?, ?, ?)").run("222", "111", 100, 200, 1);
+  legacy.close();
+  const db = openSubscriptions(filename);
+  assert.deepEqual(db.getReferralStats("111"), { invited_count: 1, earned_days: 3 });
+  db.close();
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+});
+
+test("a referred customer's first confirmed payment awards seven days", (t) => {
+  const { db } = newDatabase(t);
+  const now = 1_800_000_000;
+  assert.equal(db.registerReferral("222", "111", now), true);
+  const orderId = db.createOrder("222", "RUB", 8000, 30, 2);
+  db.bindProviderTransaction(orderId, "tx-referral");
+  const result = db.confirmPayment({
+    orderId, customer: "222", currency: "RUB", amount: 8000, paymentId: "tx-referral"
+  }, now, 30);
+  assert.equal(result.referralBonus.expires_at, now + 7 * 24 * 60 * 60);
+  assert.deepEqual(db.getReferralStats("111"), { invited_count: 1, earned_days: 7 });
   db.close();
 });
 
