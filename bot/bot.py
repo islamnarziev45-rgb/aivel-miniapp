@@ -5,6 +5,7 @@ import base64
 import json
 import html
 import os
+from pathlib import Path
 import re
 from urllib.request import Request, urlopen
 
@@ -13,6 +14,7 @@ from collections import defaultdict
 from aiogram.filters import CommandStart
 from aiogram.types import (
     BufferedInputFile,
+    FSInputFile,
     KeyboardButton,
     CallbackQuery,
     Message,
@@ -21,6 +23,9 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     WebAppInfo,
 )
+
+
+VIDEO_FILE = Path(__file__).with_name("READY.mp4")
 
 
 # Kept with the bot so the VPS image needs no separate asset or remote URL.
@@ -430,10 +435,13 @@ def web_app_button(text: str, screen: str, style: str | None = None) -> InlineKe
     return InlineKeyboardButton(**options)
 
 
-def inline_menu(referrer_id: str | None = None, show_trial: bool = True) -> InlineKeyboardMarkup:
+def inline_menu(referrer_id: str | None = None, show_trial: bool = True, show_video: bool = True) -> InlineKeyboardMarkup:
     first_screen = f"ref_{referrer_id}" if referrer_id else "trial"
     first_title = ("🎁 Принять приглашение · 2 дня" if show_trial else "🎁 Приглашение") if referrer_id else "🎁 Бесплатный старт · 2 дня"
     rows = []
+    key_row = [InlineKeyboardButton(text="🔑 Мой ключ", callback_data="my_key")]
+    if show_video:
+        key_row.append(InlineKeyboardButton(text="🎬 Видео-инструкция", callback_data="video_instruction"))
     if referrer_id or show_trial:
         rows.append([web_app_button(first_title, first_screen, "primary")])
     rows.extend([
@@ -441,7 +449,7 @@ def inline_menu(referrer_id: str | None = None, show_trial: bool = True) -> Inli
                 web_app_button("💳 Купить / Продлить", "tariffs", "success"),
                 web_app_button("🔗 Моя подписка", "profile", "primary"),
             ],
-            [InlineKeyboardButton(text="🔑 Мой ключ", callback_data="my_key")],
+            key_row,
             [web_app_button("👥 Пригласи друга и получи +7 дней", "referral")],
             [
                 InlineKeyboardButton(text="💬 Поддержка", url="https://t.me/aivel_support"),
@@ -516,10 +524,8 @@ async def clear_previous_home_menu(message: Message, delete_request: bool = Fals
 
 
 async def show_home_menu(message: Message, referrer_id: str | None = None) -> None:
-    await clear_previous_home_menu(
-        message,
-        delete_request=(message.text or "").strip() == "Главный экран 🏠",
-    )
+    is_home_request = (message.text or "").strip() == "Главный экран 🏠"
+    await clear_previous_home_menu(message, delete_request=is_home_request)
     show_trial = await get_trial_available(message.from_user.id)
     greeting = await message.answer_photo(
         photo=BufferedInputFile(WELCOME_PHOTO, filename="aivel-vpn.jpg"),
@@ -530,7 +536,7 @@ async def show_home_menu(message: Message, referrer_id: str | None = None) -> No
         parse_mode="HTML",
         reply_markup=persistent_menu(),
     )
-    markup = inline_menu(referrer_id, show_trial=show_trial)
+    markup = inline_menu(referrer_id, show_trial=show_trial, show_video=not is_home_request)
     menu = await message.answer(
         "Выберите действие — кнопки ниже откроют нужный раздел:",
         reply_markup=markup,
@@ -594,6 +600,24 @@ async def show_my_key_callback(callback: CallbackQuery) -> None:
     await callback.answer()
     if callback.message:
         await send_my_key(callback.message, callback.from_user.id)
+
+
+@dp.callback_query(F.data == "video_instruction")
+async def show_video_instruction(callback: CallbackQuery) -> None:
+    await callback.answer()
+    if not callback.message:
+        return
+    try:
+        sent_video = await callback.message.answer_video(
+            FSInputFile(VIDEO_FILE),
+            caption="🎬 Видео-инструкция: подключение и импорт AIVEL VPN",
+            supports_streaming=True,
+        )
+    except Exception as error:
+        await callback.message.answer("Не удалось отправить видео сейчас. Попробуй ещё раз чуть позже.")
+        print(f"Video instruction send failed: {type(error).__name__}", flush=True)
+        return
+    home_menu_message_ids.setdefault(callback.message.chat.id, []).append(sent_video.message_id)
 
 
 async def main() -> None:
