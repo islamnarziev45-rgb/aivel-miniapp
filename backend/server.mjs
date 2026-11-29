@@ -16,6 +16,10 @@ const authMaxAgeSeconds = Number(env.AIVEL_TELEGRAM_AUTH_MAX_AGE || 86400);
 if (!miniAppOrigin || !botToken) throw new Error("Set AIVEL_MINIAPP_ORIGIN and AIVEL_BOT_TOKEN");
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid AIVEL_API_PORT");
 const allowedOrigin = new URL(miniAppOrigin);
+const connectPagePath = env.AIVEL_MINIAPP_CONNECT_PATH || "/aivel-miniapp/connect.html";
+if (!connectPagePath.startsWith("/") || connectPagePath.startsWith("//") || connectPagePath.includes("..")) {
+  throw new Error("Invalid AIVEL_MINIAPP_CONNECT_PATH");
+}
 if (allowedOrigin.protocol !== "https:" || allowedOrigin.pathname !== "/" || allowedOrigin.search || allowedOrigin.hash) {
   throw new Error("AIVEL_MINIAPP_ORIGIN must be an HTTPS origin without a path");
 }
@@ -176,6 +180,46 @@ async function hideTrialButton(customer) {
   }
 }
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"]/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"
+  })[character]);
+}
+
+async function sendPaymentSuccessMessage(customer, durationDays, subscriptionUrl) {
+  const encodedKey = Buffer.from(subscriptionUrl, "utf8").toString("base64url");
+  const connectUrl = new URL(connectPagePath, allowedOrigin.origin);
+  connectUrl.hash = "key=" + encodedKey;
+  const safeUrl = escapeHtml(connectUrl.href);
+  const safeKey = escapeHtml(subscriptionUrl);
+  const text = [
+    "✅ <b>Оплата прошла успешно!</b>",
+    "",
+    `Подписка активирована на ${durationDays} дней.`,
+    "",
+    "🔑 Ключ подключения — нажмите на ссылку, чтобы импортировать его в Happ или INCY:",
+    `<a href="${safeUrl}">${safeKey}</a>`,
+    "",
+    "Если приложение не установлено, на странице импорта можно открыть официальный сайт и скопировать ключ вручную."
+  ].join("\n");
+  const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: String(customer),
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      reply_markup: {
+        inline_keyboard: [[{ text: "📲 Импортировать в Happ / INCY", url: connectUrl.href }]]
+      }
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) throw new Error("telegram_send_message_failed");
+}
+
 function bindReferral(customer, startParam) {
   const match = /^ref_([1-9]\d{0,15})$/.exec(startParam);
   if (match) subscriptions.registerReferral(customer, match[1]);
@@ -260,8 +304,16 @@ async function confirmCallback(callback) {
     amount: order.amount,
     paymentId: transaction.id
   }, Date.now() / 1000, order.duration_days);
-  await marzban.sync(result.subscription);
+  const subscriptionUrl = await marzban.sync(result.subscription);
   if (result.referralBonus) await marzban.sync(result.referralBonus);
+  if (subscriptionUrl && !subscriptions.paymentNotificationSent(transaction.id)) {
+    try {
+      await sendPaymentSuccessMessage(order.customer, order.duration_days, subscriptionUrl);
+      subscriptions.markPaymentNotificationSent(transaction.id);
+    } catch (error) {
+      console.warn(JSON.stringify({ event: "payment_success_message_failed", category: error?.message || "error" }));
+    }
+  }
   return { received: true, confirmed: true };
 }
 
