@@ -43,8 +43,20 @@
   </main>
   <script>
     const API = "https://195.64.106.182:8443";
-    const token = String(location.hash || "").slice(1);
-    history.replaceState(null, "", location.pathname);
+    const fragment = String(location.hash || "").slice(1);
+    const token = /^[A-Za-z0-9_-]{43}$/.test(fragment) ? fragment : "";
+    let directSubscription = "";
+    const fragmentParams = new URLSearchParams(fragment);
+    const encodedKey = fragmentParams.get("key") || "";
+    if (encodedKey && /^[A-Za-z0-9_-]{1,8192}$/.test(encodedKey)) {
+      try {
+        const padded = encodedKey.replace(/-/g, "+").replace(/_/g, "/")
+          + "=".repeat((4 - (encodedKey.length % 4)) % 4);
+        const binary = atob(padded);
+        directSubscription = new TextDecoder().decode(Uint8Array.from(binary, character => character.charCodeAt(0)));
+      } catch { directSubscription = ""; }
+    }
+    history.replaceState(null, "", location.pathname + location.search);
     const state = document.getElementById("state");
     const apps = document.getElementById("apps");
     const error = document.getElementById("error");
@@ -91,28 +103,51 @@
     });
 
     async function prepare() {
-      if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
-        showError("Ссылка подключения недействительна или уже использована. Вернитесь в Mini App и нажмите «Подключиться» ещё раз.");
+      let links = null;
+      if (directSubscription) {
+        try {
+          const parsed = new URL(directSubscription);
+          if (parsed.protocol !== "https:" || parsed.username || parsed.password || directSubscription.length > 4096) {
+            throw new Error("invalid_key");
+          }
+          subscription.value = directSubscription;
+          links = {
+            Happ: "happ://add/" + directSubscription,
+            INCY: "incy://add/" + directSubscription,
+            v2RayTun: "v2raytun://import/" + directSubscription
+          };
+        } catch {
+          showError("Ссылка ключа недействительна. Вернитесь в чат бота и запросите актуальный ключ.");
+          return;
+        }
+      } else if (token) {
+        try {
+          const response = await fetch(API + "/miniapp/subscription", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+            body: JSON.stringify({ handoff_token: token })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.links) {
+            showError("Ссылка подключения истекла или уже использована. Вернитесь в Mini App и нажмите «Подключиться» ещё раз.");
+            return;
+          }
+          links = data.links;
+          subscription.value = data.links.Happ.slice("happ://add/".length);
+        } catch {
+          showError("Не удалось подготовить ссылки. Проверьте интернет и вернитесь в Mini App, чтобы повторить попытку.");
+          return;
+        }
+      } else {
+        showError("Ссылка подключения недействительна. Вернитесь в Mini App или чат бота и запросите её снова.");
         return;
       }
       try {
-        const response = await fetch(API + "/miniapp/subscription", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          cache: "no-store",
-          body: JSON.stringify({ handoff_token: token })
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.links) {
-          showError("Ссылка подключения истекла или уже использована. Вернитесь в Mini App и нажмите «Подключиться» ещё раз.");
-          return;
-        }
-
-        subscription.value = data.links.Happ.slice("happ://add/".length);
         const isAndroid = /Android/i.test(navigator.userAgent || "");
         for (const name of ["Happ", "INCY", "v2RayTun"]) {
           const [label, fallbackUrl] = labels[name];
-          const href = data.links[name];
+          const href = links[name];
           const link = document.createElement("a");
           link.className = "app-link";
           const icon = document.createElement("img");
