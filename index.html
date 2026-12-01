@@ -672,6 +672,7 @@
               <button id="homeKeyCopy" onclick="copyHomeKey()" class="w-full py-2 rounded-xl bg-white/10 text-[11px] font-extrabold text-white transition disabled:opacity-50" data-i18n="copyBtn" disabled>Скопировать</button>
               <button id="homeKeyConnect" onclick="connectConfigAction(event)" class="alive-cta w-full py-2 rounded-xl text-[11px] font-extrabold text-white transition disabled:opacity-50" data-i18n="connectBtn" disabled>Подключить</button>
             </div>
+            <button id="homeKeyRotate" type="button" onclick="rotateHomeKey()" class="hidden w-full mt-2 py-2 rounded-xl border border-rose-400/30 bg-rose-500/10 text-[11px] font-bold text-rose-200 transition hover:bg-rose-500/15 disabled:opacity-50" data-i18n="rotateKeyBtn">Перевыпустить ключ</button>
           </div>
         </div>
 
@@ -1421,6 +1422,13 @@
         showKeyBtn: 'Показать ключ',
         hideKeyBtn: 'Скрыть ключ',
         keyCopied: 'Ключ VPN скопирован',
+        rotateKeyBtn: 'Перевыпустить ключ',
+        rotateKeyConfirm: 'После перевыпуска старый ключ перестанет работать. Обновите подписку в Happ или INCY на своих устройствах. Продолжить?',
+        rotateKeySuccess: 'Ключ перевыпущен. Обновите подписку в Happ или INCY.',
+        rotateKeyCooldown: 'Ключ уже перевыпускался. Подождите минуту и попробуйте снова.',
+        rotateKeyUnavailable: 'Перевыпуск доступен только при активном VPN-доступе.',
+        rotateKeyInProgress: 'Ключ уже перевыпускается. Подождите немного.',
+        rotateKeyFailed: 'Не удалось перевыпустить ключ. Попробуйте позже.'
         twoStepsHint: 'Пара шагов — и VPN настроен',
         connectBtn: 'Подключить',
         locationsTitle: 'Локации',
@@ -1513,6 +1521,13 @@
         showKeyBtn: 'Kalitni ko‘rsatish',
         hideKeyBtn: 'Kalitni yashirish',
         keyCopied: 'VPN kaliti nusxalandi',
+        rotateKeyBtn: 'Kalitni qayta chiqarish',
+        rotateKeyConfirm: 'Yangi kalit chiqarilgach, eskisi ishlamaydi. Happ yoki INCY ilovasida obunani yangilang. Davom etilsinmi?',
+        rotateKeySuccess: 'Yangi kalit tayyor. Happ yoki INCY ilovasida obunani yangilang.',
+        rotateKeyCooldown: 'Kalit yaqinda yangilandi. Bir daqiqadan so‘ng qayta urinib ko‘ring.',
+        rotateKeyUnavailable: 'Kalitni faqat faol VPN ruxsati bilan yangilash mumkin.',
+        rotateKeyInProgress: 'Kalit yangilanmoqda. Biroz kuting.',
+        rotateKeyFailed: 'Kalitni yangilab bo‘lmadi. Keyinroq urinib ko‘ring.'
         twoStepsHint: 'Ikki qadam — va VPN tayyor',
         connectBtn: 'Ulash',
         locationsTitle: 'Lokatsiyalar',
@@ -1605,6 +1620,13 @@
         showKeyBtn: 'Калидро нишон додан',
         hideKeyBtn: 'Калидро пинҳон кардан',
         keyCopied: 'Калиди VPN нусхабардорӣ шуд',
+        rotateKeyBtn: 'Калидро аз нав баровардан',
+        rotateKeyConfirm: 'Пас аз баровардани калиди нав, калиди кӯҳна кор намекунад. Обунаро дар Happ ё INCY нав кунед. Идома диҳем?',
+        rotateKeySuccess: 'Калиди нав омода аст. Обунаро дар Happ ё INCY нав кунед.',
+        rotateKeyCooldown: 'Калид ба наздикӣ нав карда шуд. Пас аз як дақиқа боз кӯшиш кунед.',
+        rotateKeyUnavailable: 'Калид танҳо ҳангоми фаъол будани VPN нав мешавад.',
+        rotateKeyInProgress: 'Калид нав шуда истодааст. Каме интизор шавед.',
+        rotateKeyFailed: 'Калидро нав карда нашуд. Баъдтар кӯшиш кунед.'
         twoStepsHint: 'Ду қадам — ва VPN омода аст',
         connectBtn: 'Пайваст шудан',
         locationsTitle: 'Ҷойгиршавӣ',
@@ -1697,6 +1719,13 @@
         showKeyBtn: 'Ачкычты көрсөтүү',
         hideKeyBtn: 'Ачкычты жашыруу',
         keyCopied: 'VPN ачкычы көчүрүлдү',
+        rotateKeyBtn: 'Ачкычты кайра чыгаруу',
+        rotateKeyConfirm: 'Жаңы ачкыч чыгарылгандан кийин эскиси иштебейт. Happ же INCY колдонмосунда жазылууну жаңыртыңыз. Уланталыбы?',
+        rotateKeySuccess: 'Жаңы ачкыч даяр. Happ же INCY колдонмосунда жазылууну жаңыртыңыз.',
+        rotateKeyCooldown: 'Ачкыч жакында жаңыртылды. Бир мүнөттөн кийин кайра аракет кылыңыз.',
+        rotateKeyUnavailable: 'Ачкыч активдүү VPN мүмкүнчүлүгү болгондо гана жаңыртылат.',
+        rotateKeyInProgress: 'Ачкыч жаңыртылып жатат. Бир аз күтүңүз.',
+        rotateKeyFailed: 'Ачкычты жаңыртуу мүмкүн болгон жок. Кийинчерээк аракет кылыңыз.'
         twoStepsHint: 'Эки кадам — VPN даяр',
         connectBtn: 'Туташуу',
         locationsTitle: 'Локациялар',
@@ -1789,6 +1818,13 @@
         showKeyBtn: 'Кілтті көрсету',
         hideKeyBtn: 'Кілтті жасыру',
         keyCopied: 'VPN кілті көшірілді',
+        rotateKeyBtn: 'Кілтті қайта шығару',
+        rotateKeyConfirm: 'Жаңа кілт шыққаннан кейін ескі кілт істемейді. Happ немесе INCY қолданбасында жазылымды жаңартыңыз. Жалғастыру керек пе?',
+        rotateKeySuccess: 'Жаңа кілт дайын. Happ немесе INCY қолданбасында жазылымды жаңартыңыз.',
+        rotateKeyCooldown: 'Кілт жақында жаңартылды. Бір минуттан кейін қайталап көріңіз.',
+        rotateKeyUnavailable: 'Кілт тек VPN қолжетімділігі белсенді болғанда жаңартылады.',
+        rotateKeyInProgress: 'Кілт жаңартылып жатыр. Күте тұрыңыз.',
+        rotateKeyFailed: 'Кілтті жаңарту мүмкін болмады. Кейінірек қайталап көріңіз.'
         twoStepsHint: 'Екі қадам — VPN дайын',
         connectBtn: 'Қосу',
         locationsTitle: 'Локациялар',
@@ -1865,6 +1901,7 @@
 
     const MINIAPP_API_BASE = "https://195.64.106.182:8443";
     let miniAppInitData = "";
+    let keyRotationInFlight = false;
 
     async function miniAppPost(path, payload = {}) {
       if (!miniAppInitData) throw new Error("Откройте Mini App из Telegram, чтобы подтвердить аккаунт.");
@@ -1936,7 +1973,39 @@
       if (copy) copy.disabled = !available;
       const connect = document.getElementById("homeKeyConnect");
       if (connect) connect.disabled = !available;
+      const rotate = document.getElementById("homeKeyRotate");
+      if (rotate) {
+        rotate.classList.toggle("hidden", !available);
+        rotate.disabled = keyRotationInFlight;
+      }
       updateSubscriptionStatusBadge("homeKeyStatusBadge", "homeKeyStatusLabel", available, labels);
+    }
+
+    async function rotateHomeKey() {
+      if (keyRotationInFlight || appState.subscriptionStatus !== "active" || !appState.subscriptionUrl) return;
+      const labels = translations[appState.lang] || translations.ru;
+      const telegram = window.Telegram?.WebApp;
+      const confirmed = telegram?.showConfirm
+        ? await new Promise(resolve => telegram.showConfirm(labels.rotateKeyConfirm, resolve))
+        : window.confirm(labels.rotateKeyConfirm);
+      if (!confirmed || keyRotationInFlight) return;
+      keyRotationInFlight = true;
+      renderHomeKeyCard();
+      try {
+        await miniAppPost("/miniapp/subscription/rotate-key");
+        await refreshSubscriptionState(false);
+        showToast(labels.rotateKeySuccess);
+      } catch (error) {
+        const labelKey = {
+          rotation_cooldown: "rotateKeyCooldown",
+          rotation_in_progress: "rotateKeyInProgress",
+          rotation_unavailable: "rotateKeyUnavailable"
+        }[error.message];
+        showToast(labels[labelKey] || labels.rotateKeyFailed);
+      } finally {
+        keyRotationInFlight = false;
+        renderHomeKeyCard();
+      }
     }
 
     function copyHomeKey() {
