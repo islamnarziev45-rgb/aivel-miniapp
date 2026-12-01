@@ -44,6 +44,11 @@ export function openSubscriptions(filename, { payoutEncryptionKey = process.env.
       trial_used INTEGER NOT NULL DEFAULT 0,
       subscription_url TEXT
     );
+    CREATE TABLE IF NOT EXISTS key_rotations (
+      customer TEXT PRIMARY KEY,
+      credential TEXT NOT NULL,
+      completed_at INTEGER
+    );
     CREATE TABLE IF NOT EXISTS trials (
       customer TEXT PRIMARY KEY,
       started_at INTEGER NOT NULL
@@ -598,6 +603,45 @@ export function openSubscriptions(filename, { payoutEncryptionKey = process.env.
     },
     get(customer) {
       return lookup.get(String(customer));
+    },
+    prepareKeyRotation(customer, now) {
+      const account = String(customer);
+      const timestamp = Math.floor(now);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const row = lookup.get(account);
+        const previous = db.prepare("SELECT * FROM key_rotations WHERE customer = ?").get(account);
+        let result;
+        if (!row || row.expires_at <= timestamp) result = { error: "rotation_unavailable" };
+        else if (previous?.completed_at !== null && previous?.completed_at !== undefined &&
+                 previous.completed_at > timestamp - 60) result = { error: "rotation_cooldown" };
+        else {
+          const credential = previous && previous.completed_at === null ? previous.credential : randomUUID();
+          db.prepare(`INSERT INTO key_rotations VALUES (?, ?, NULL)
+            ON CONFLICT(customer) DO UPDATE SET credential = excluded.credential, completed_at = NULL`)
+            .run(account, credential);
+          result = { row, credential };
+        }
+        db.exec("COMMIT");
+        return result;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    finishKeyRotation(row, credential, link, now) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const changed = db.prepare(`UPDATE subscriptions SET credential = ?, subscription_url = ?
+          WHERE customer = ? AND credential = ?`).run(credential, link, row.customer, row.credential);
+        if (!changed.changes) throw new Error("Key rotation state changed");
+        db.prepare("UPDATE key_rotations SET completed_at = ? WHERE customer = ? AND credential = ?")
+          .run(Math.floor(now), row.customer, credential);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     },
     saveSubscriptionUrl(customer, url) {
       if (typeof url !== "string" || !url) return false;

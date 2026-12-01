@@ -92,6 +92,21 @@ export function createMarzbanClient({
   }
 
   return {
+    async rotateCredential(row, credential) {
+      const name = accountName(row);
+      const path = `/api/user/${name}`;
+      const user = await checked(await authorizedRequest(path));
+      if (user.proxies?.vless?.id === credential) {
+        assertOwner(user, name, credential);
+        return access(user);
+      }
+      assertOwner(user, name, row.credential);
+      if (user.status !== "active" || !(user.expire > Date.now() / 1000)) return null;
+      const proxies = { ...user.proxies, vless: { ...user.proxies.vless, id: credential } };
+      const updated = await checked(await authorizedRequest(path, "PUT", { proxies }));
+      assertOwner(updated, name, credential);
+      return access(updated);
+    },
     async check() {
       await checked(await authorizedRequest("/api/system"));
       return true;

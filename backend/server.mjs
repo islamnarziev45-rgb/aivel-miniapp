@@ -31,6 +31,7 @@ const subscriptions = openSubscriptions(databasePath);
 const connectHandoffs = new Map();
 const paymentNoticesInProgress = new Set();
 const payoutNoticesInProgress = new Set();
+const keyRotationsInProgress = new Set();
 const connectHandoffTtlMs = 30 * 60 * 1000;
 const marzban = createMarzbanClient({
   apiOrigin: env.AIVEL_MARZBAN_API || env.AIVEL_MARZBAN_API_ORIGIN || "http://127.0.0.1:8000",
@@ -500,6 +501,25 @@ async function handle(request, response) {
     let telegram;
     try { telegram = authenticate(request); }
     catch { return json(response, 401, { error: "invalid_telegram_data" }, cors); }
+    if (request.url === "/miniapp/subscription/rotate-key") {
+      const customer = String(telegram.id);
+      if (keyRotationsInProgress.has(customer)) {
+        return json(response, 409, { error: "rotation_in_progress" }, cors);
+      }
+      keyRotationsInProgress.add(customer);
+      try {
+        const now = Math.floor(Date.now() / 1000);
+        const rotation = subscriptions.prepareKeyRotation(customer, now);
+        if (rotation.error) return json(response, 409, { error: rotation.error }, cors);
+        const { row, credential } = rotation;
+        const updated = await marzban.rotateCredential(row, credential);
+        if (!updated?.link) return json(response, 409, { error: "rotation_unavailable" }, cors);
+        subscriptions.finishKeyRotation(row, credential, updated.link, now);
+        return json(response, 200, { ok: true }, cors);
+      } finally {
+        keyRotationsInProgress.delete(customer);
+      }
+    }
     if (request.url === "/miniapp/referral/payout-method") {
       const body = await readJson(request);
       try {
