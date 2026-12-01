@@ -407,6 +407,28 @@
     #splashScreen, #splashScreen img, .aivel-splash-star { animation: none; transition: none; }
   }
 </style>
+<style>
+.referral-share-btn,.referral-copy-btn,.referral-meteor-btn{position:relative;isolation:isolate;overflow:hidden}
+.referral-share-btn{border:1px solid rgba(255,255,255,.28);background:linear-gradient(105deg,#7133db,#a424c8 48%,#d32191);box-shadow:0 12px 30px -9px rgba(183,41,207,.68),inset 0 1px 0 rgba(255,255,255,.24);transition:transform .18s ease,filter .2s ease,box-shadow .22s ease;animation:referralShareGlow 5s ease-in-out infinite}
+.referral-share-btn:before,.referral-copy-btn:before{content:"";position:absolute;z-index:0;inset:-35% auto -35% -50%;width:40%;transform:skewX(-22deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.24),transparent);animation:referralSheen 6s ease-in-out infinite;pointer-events:none}
+.referral-share-btn>* ,.referral-copy-btn>*{position:relative;z-index:1}
+.referral-share-btn:hover{transform:translateY(-1px);filter:brightness(1.08)}
+.referral-share-btn:active,.referral-copy-btn:active{transform:scale(.97)}
+.referral-copy-btn{border:1px solid rgba(192,132,252,.42);background:linear-gradient(135deg,#4b236f,#361c53);color:#f6eaff;box-shadow:0 5px 16px rgba(45,20,72,.42),inset 0 1px 0 rgba(255,255,255,.12);transition:transform .16s ease,filter .2s ease,border-color .2s ease;animation:referralShareGlow 6.5s ease-in-out infinite}
+.referral-copy-btn:hover{border-color:rgba(216,180,254,.78);filter:brightness(1.13)}
+.referral-meteor-btn{border:1px solid rgba(167,243,208,.56);color:#ecfdf5;box-shadow:0 10px 24px -8px rgba(5,150,105,.65),inset 0 1px 0 rgba(255,255,255,.22);transition:transform .18s ease,filter .2s ease,box-shadow .2s ease}
+.referral-meteor-btn:after{content:"";position:absolute;z-index:2;width:13px;height:2px;border-radius:9999px;background:linear-gradient(90deg,transparent,#a7f3d0 72%,#fff);box-shadow:0 0 8px 2px rgba(110,231,183,.9),0 0 17px rgba(52,211,153,.72);offset-path:inset(1px round 14px);offset-distance:0%;animation:referralMeteor 9s linear infinite;pointer-events:none}
+.referral-green-btn{background:linear-gradient(112deg,#064e3b,#047857 46%,#059669)}
+.referral-gold-btn{background:linear-gradient(112deg,#854d0e,#b77912 46%,#d49a24);border-color:rgba(253,230,138,.72);color:#fff9e8;box-shadow:0 10px 24px -8px rgba(202,138,4,.58),inset 0 1px 0 rgba(255,255,255,.28)}
+.referral-gold-btn:after{background:linear-gradient(90deg,transparent,#fde68a 72%,#fffdf2);box-shadow:0 0 8px 2px rgba(253,224,71,.88),0 0 17px rgba(245,158,11,.72)}
+.referral-meteor-btn:hover:not(:disabled){filter:brightness(1.1);transform:translateY(-1px)}
+.referral-meteor-btn:active:not(:disabled){transform:scale(.985)}
+.referral-meteor-btn:disabled{opacity:.55;filter:saturate(.58);box-shadow:none}
+@keyframes referralMeteor{to{offset-distance:100%}}
+@keyframes referralSheen{0%,62%,100%{transform:translateX(0) skewX(-22deg);opacity:0}68%{opacity:1}86%{transform:translateX(470%) skewX(-22deg);opacity:0}}
+@keyframes referralShareGlow{0%,100%{box-shadow:0 7px 20px -7px rgba(120,50,180,.46),inset 0 1px 0 rgba(255,255,255,.12)}50%{box-shadow:0 11px 26px -7px rgba(160,60,205,.68),inset 0 1px 0 rgba(255,255,255,.2)}}
+@media(prefers-reduced-motion:reduce){.referral-share-btn,.referral-share-btn:before,.referral-copy-btn,.referral-copy-btn:before,.referral-meteor-btn:after{animation:none}}
+</style>
 </head>
 <body>
   <div id="appShell" class="app-shell">
@@ -833,83 +855,69 @@
 
       <!-- ==================== TAB 3: РЕФЕРАЛКА ==================== -->
       <section id="view-referral" class="view-animate hidden space-y-3.5">
-        <div class="glass-panel rounded-2xl p-4 space-y-3.5">
-          <div class="flex items-start justify-between gap-3">
-            <div class="space-y-1">
-              <div class="text-[10px] font-extrabold uppercase tracking-wider text-purple-300" data-i18n="bonusProgram">БОНУСНАЯ ПРОГРАММА</div>
-              <h2 class="text-lg font-extrabold text-white" data-i18n="freeVpnTitle">Бесплатный VPN</h2>
-              <p class="text-xs text-slate-400" data-i18n="refSubtitle">Приглашайте друзей и получайте бесплатные дни подписки</p>
-            </div>
-            <div class="w-10 h-10 rounded-xl bg-pink-500/15 border border-pink-400/30 flex items-center justify-center text-lg">
-              🎁
-            </div>
-          </div>
+  <div class="glass-panel rounded-2xl p-4 space-y-3">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-purple-300">ПАРТНЁРСКИЙ ДОХОД</div>
+        <h2 class="text-lg font-extrabold text-white mt-1">Зарабатывай с AIVEL VPN</h2>
+        <p class="text-xs text-slate-400 mt-1">Получай 30% с первой оплаты приглашённого друга</p>
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-pink-500/15 border border-pink-400/30 flex items-center justify-center text-lg">🎁</div>
+    </div>
+    <p class="text-xs text-slate-300 border-t border-white/10 pt-3">Комиссия начисляется после подтверждённой оплаты, удерживается 3 дня и доступна к заявке от 600 ₽. Перевод по СБП выполняется вручную.</p>
+  </div>
 
-          <div class="grid grid-cols-2 gap-2.5">
-            <div class="rounded-xl bg-black/30 border border-white/10 p-3">
-              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400" data-i18n="invitedLabel">ПРИГЛАШЕНО</div>
-              <div class="text-lg font-extrabold text-white mt-0.5"><span id="refInvitedCount">—</span> <span class="text-xs font-medium text-slate-400" data-i18n="peopleShort">чел.</span></div>
-            </div>
-            <div class="rounded-xl bg-black/30 border border-white/10 p-3">
-              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400" data-i18n="earnedLabel">ПОЛУЧЕНО</div>
-              <div class="text-lg font-extrabold text-emerald-400 mt-0.5">+<span id="refEarnedDays">—</span> <span class="text-xs font-medium text-slate-400" data-i18n="daysWord">дней</span></div>
-            </div>
-          </div>
+  <div class="glass-panel rounded-2xl p-4 space-y-3">
+    <div class="grid grid-cols-2 gap-2.5">
+      <div class="rounded-xl bg-black/30 border border-white/10 p-3"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Доступно</div><div id="refAvailable" class="text-lg font-extrabold text-emerald-300 mt-1">0 ₽</div></div>
+      <div class="rounded-xl bg-black/30 border border-white/10 p-3"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Удерживается 3 дня</div><div id="refPending" class="text-lg font-extrabold text-amber-200 mt-1">0 ₽</div></div>
+      <div class="rounded-xl bg-black/30 border border-white/10 p-3"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">В заявках</div><div id="refRequested" class="text-lg font-extrabold text-purple-200 mt-1">0 ₽</div></div>
+      <div class="rounded-xl bg-black/30 border border-white/10 p-3"><div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Выплачено</div><div id="refPaid" class="text-lg font-extrabold text-white mt-1">0 ₽</div></div>
+    </div>
+    <div id="refPayoutProgress" class="text-xs text-slate-400">Минимальная сумма заявки — 600 ₽</div>
+    <div class="space-y-2">
+      <label class="block text-xs text-slate-300">Телефон для СБП
+        <span class="mt-1 flex w-full items-center rounded-xl bg-black/35 border border-white/10 focus-within:border-purple-400">
+          <span class="pl-3 pr-1 text-sm font-semibold text-purple-200 select-none" aria-hidden="true">+7</span>
+          <input id="refPayoutPhone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" placeholder="900 000-00-00" aria-label="Номер телефона без кода страны" class="min-w-0 flex-1 bg-transparent px-1 py-2.5 text-sm text-white outline-none">
+        </span>
+      </label>
+      <label class="block text-xs text-slate-300">Банк
+        <input id="refPayoutBank" type="text" autocomplete="off" maxlength="60" placeholder="Например, Сбербанк" class="mt-1 w-full rounded-xl bg-black/35 border border-white/10 px-3 py-2.5 text-sm text-white outline-none focus:border-purple-400">
+      </label>
+      <p class="text-[10px] text-slate-500">Укажи номер, привязанный к СБП, и банк. Номер карты не нужен.</p>
+      <button id="refSavePayoutMethod" onclick="saveReferralPayoutMethod()" class="referral-meteor-btn referral-gold-btn w-full py-2.5 rounded-xl text-sm font-bold">Сохранить реквизиты СБП</button>
+      <button id="refRequestPayout" onclick="requestReferralPayout()" class="referral-meteor-btn referral-green-btn w-full py-3 rounded-xl text-sm font-extrabold" disabled>Вывести от 600 ₽</button>
+      <div id="refPayoutMethodStatus" class="text-[11px] text-slate-400" aria-live="polite"></div>
+    </div>
+  </div>
 
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400" data-i18n="yourLink">ВАША ССЫЛКА 👇</span>
-            </div>
+  <div id="refAdminPayouts" class="glass-panel rounded-2xl p-4 space-y-3" hidden>
+    <div class="flex items-center justify-between"><h2 class="text-sm font-bold text-white">Заявки на выплату</h2><span class="text-[10px] text-emerald-300">Панель администратора</span></div>
+    <div id="refAdminPayoutList" class="space-y-2 text-xs text-slate-300">Загрузка заявок…</div>
+  </div>
 
-            <div class="flex items-center gap-2 rounded-xl bg-black/35 border border-white/10 p-2 pl-3">
-              <input id="refLinkInput" type="text" readonly value="https://t.me/aivelvpn_bot?start=ref_user" class="w-full bg-transparent text-xs text-slate-200 focus:outline-none truncate" />
-              <button onclick="copyRefLink()" class="shrink-0 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-bold text-white transition" data-i18n="copyBtn">
-                Копировать
-              </button>
-            </div>
-          </div>
+  <div class="glass-panel rounded-2xl p-4 space-y-3">
+    <div class="flex items-center justify-between"><span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Ваша ссылка для друга</span></div>
+    <div class="flex items-center gap-2 bg-black/40 border border-white/10 rounded-xl p-2.5">
+      <span id="refUrlValue" class="text-[11px] leading-4 text-purple-100 break-all flex-1 min-w-0">Открой Mini App из Telegram, чтобы получить личную ссылку</span>
+      <button onclick="copyReferralLink()" class="referral-copy-btn px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0"><span>Копировать</span></button>
+    </div>
+    <button onclick="shareReferralLink()" class="referral-share-btn w-full py-3 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+      <span>Поделиться</span>
+    </button>
+  </div>
 
-          <button onclick="shareReferralLink()" class="alive-cta w-full py-3 rounded-2xl text-xs font-extrabold text-white flex items-center justify-center gap-2">
-            <span>↗</span>
-            <span data-i18n="shareBtn">Поделиться</span>
-          </button>
-        </div>
-
-        <div class="glass-panel rounded-2xl p-4 space-y-3">
-          <h3 class="text-sm font-extrabold text-white" data-i18n="howItWorks">Как это работает</h3>
-          <div class="space-y-2.5 text-xs">
-            <div class="flex items-start gap-3">
-              <span class="w-6 h-6 rounded-full bg-purple-500/20 border border-purple-400/35 text-purple-200 font-bold flex items-center justify-center shrink-0">1</span>
-              <div>
-                <div class="font-bold text-white" data-i18n="step1Ref">Поделитесь ссылкой</div>
-                <div class="text-slate-400" data-i18n="step1RefDesc">Отправьте другу вашу реферальную ссылку AIVEL VPN</div>
-              </div>
-            </div>
-            <div class="flex items-start gap-3">
-              <span class="w-6 h-6 rounded-full bg-purple-500/20 border border-purple-400/35 text-purple-200 font-bold flex items-center justify-center shrink-0">2</span>
-              <div>
-                <div class="font-bold text-white" data-i18n="step2Ref">Друг запускает VPN</div>
-                <div class="text-slate-400" data-i18n="step2RefDesc">Активирует пробный доступ или подключает тариф</div>
-              </div>
-            </div>
-            <div class="flex items-start gap-3">
-              <span class="w-6 h-6 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 font-bold flex items-center justify-center shrink-0">3</span>
-              <div>
-                <div class="font-bold text-emerald-300" data-i18n="step3Ref">Вы получаете +7 дней</div>
-                <div class="text-slate-400" data-i18n="step3RefDesc">Бонусные дни начисляются на ваш аккаунт</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3">
-          <div class="space-y-1">
-            <div class="text-sm font-extrabold text-white" data-i18n="partnerProgram">Партнёрская программа</div>
-            <p class="text-xs text-slate-400" data-i18n="partnerDesc">Приглашайте авторов и получайте процент с оплат тарифов</p>
-          </div>
-          <span class="text-slate-400 text-base">↗</span>
-        </div>
-      </section>
+  <div class="glass-panel rounded-2xl p-4 space-y-3">
+    <h2 class="text-sm font-extrabold text-white">Как это работает</h2>
+    <div class="space-y-3 text-xs">
+      <div class="flex items-start gap-3"><span class="w-6 h-6 rounded-full bg-purple-500/25 text-purple-300 font-bold flex items-center justify-center shrink-0">1</span><div><div class="font-semibold text-white">Поделись ссылкой</div><div class="text-slate-400">Друг запускает бота по твоей ссылке.</div></div></div>
+      <div class="flex items-start gap-3"><span class="w-6 h-6 rounded-full bg-purple-500/25 text-purple-300 font-bold flex items-center justify-center shrink-0">2</span><div><div class="font-semibold text-white">Друг оплачивает тариф</div><div class="text-slate-400">Комиссия начисляется после подтверждённой оплаты.</div></div></div>
+      <div class="flex items-start gap-3"><span class="w-6 h-6 rounded-full bg-emerald-500/25 text-emerald-300 font-bold flex items-center justify-center shrink-0">3</span><div><div class="font-semibold text-emerald-300">Получай 30% от оплаты</div><div class="text-slate-400">Через 3 дня запроси вывод от 600 ₽ на СБП.</div></div></div>
+    </div>
+  </div>
+</section>
 
       <!-- ==================== TAB 4: ПРОФИЛЬ ==================== -->
       <section id="view-profile" class="view-animate hidden space-y-3.5">
@@ -1997,7 +2005,7 @@
       if (botStatus) botStatus.textContent = status === "active"
         ? (accessType === "trial" ? "Пробный период активен" : "Подписка активна")
         : (trialAvailable ? "Пробный доступен (2 дня · 5 ГБ)" : "Пробный период недоступен");
-      const ref = document.getElementById("refLinkInput"); if (ref && appState.telegramUserId) ref.value = "https://t.me/aivelvpn_bot?start=ref_" + appState.telegramUserId;
+      window.dispatchEvent(new CustomEvent("aivel:subscription-loaded", { detail: data }));
       return data;
     }
 
@@ -2562,5 +2570,6 @@
       }, 2400);
     }
   </script>
+<script src="./referral-payouts.js"></script>
 </body>
 </html>

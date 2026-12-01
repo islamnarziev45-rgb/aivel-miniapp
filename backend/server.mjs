@@ -13,6 +13,8 @@ const botToken = env.AIVEL_BOT_TOKEN;
 const databasePath = env.AIVEL_DB || "/data/aivel.sqlite";
 const callbackPath = env.AIVEL_PLATEGA_CALLBACK_PATH || "/platega/callback";
 const authMaxAgeSeconds = Number(env.AIVEL_TELEGRAM_AUTH_MAX_AGE || 86400);
+const adminTelegramIds = new Set(String(env.AIVEL_ADMIN_TELEGRAM_IDS || "")
+  .split(",").map(value => value.trim()).filter(value => /^[1-9]\d{0,15}$/.test(value)));
 
 if (!miniAppOrigin || !botToken) throw new Error("Set AIVEL_MINIAPP_ORIGIN and AIVEL_BOT_TOKEN");
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid AIVEL_API_PORT");
@@ -436,6 +438,57 @@ async function handle(request, response) {
     let telegram;
     try { telegram = authenticate(request); }
     catch { return json(response, 401, { error: "invalid_telegram_data" }, cors); }
+    if (request.url === "/miniapp/referral/payout-method") {
+      const body = await readJson(request);
+      try {
+        subscriptions.saveReferralPayoutMethod(telegram.id, body.phone, body.bank);
+        return json(response, 200, { ok: true, referral: statsFor(telegram.id) }, cors);
+      } catch (error) {
+        if (error.message === "invalid_payout_method") return json(response, 400, { error: error.message }, cors);
+        throw error;
+      }
+    }
+    if (request.url === "/miniapp/referral/request-payout") {
+      try {
+        const result = subscriptions.requestReferralPayout(telegram.id);
+        return json(response, result.created ? 201 : 200, {
+          ok: true,
+          withdrawal: {
+            id: result.withdrawal.id,
+            amount_kopecks: result.withdrawal.amount,
+            status: result.withdrawal.status
+          },
+          referral: statsFor(telegram.id)
+        }, cors);
+      } catch (error) {
+        if (["payout_method_required", "payout_minimum_not_reached"].includes(error.message)) {
+          return json(response, 409, { error: error.message, referral: statsFor(telegram.id) }, cors);
+        }
+        throw error;
+      }
+    }
+    if (request.url.startsWith("/miniapp/admin/referral-payout")) {
+      if (!adminTelegramIds.has(telegram.id)) return json(response, 403, { error: "admin_only" }, cors);
+      if (request.url === "/miniapp/admin/referral-payouts") {
+        return json(response, 200, { payouts: subscriptions.listPendingReferralPayouts() }, cors);
+      }
+      const body = await readJson(request);
+      try {
+        if (request.url === "/miniapp/admin/referral-payout-paid") {
+          const payout = subscriptions.markReferralPayoutPaid(body.withdrawal_id, body.payment_reference);
+          return json(response, 200, { ok: true, payout }, cors);
+        }
+        if (request.url === "/miniapp/admin/referral-payout-reject") {
+          const payout = subscriptions.rejectReferralPayout(body.withdrawal_id);
+          return json(response, 200, { ok: true, payout }, cors);
+        }
+      } catch (error) {
+        if (["invalid_payment_reference", "withdrawal_not_pending"].includes(error.message)) {
+          return json(response, 409, { error: error.message }, cors);
+        }
+        throw error;
+      }
+    }
     if (request.url === "/miniapp/referral") {
       bindReferral(telegram.id, telegram.startParam);
       return json(response, 200, await describe(telegram.id, telegram.startParam), cors);

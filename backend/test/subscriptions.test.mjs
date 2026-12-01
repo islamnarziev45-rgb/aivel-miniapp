@@ -1,3 +1,4 @@
+
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -66,33 +67,6 @@ test("confirmed payment is idempotent and queues a key notice", (t) => {
   db.close();
 });
 
-test("legacy referral rewards remain recorded as three days during migration", (t) => {
-  const directory = mkdtempSync(join(tmpdir(), "aivel-referral-migration-"));
-  const filename = join(directory, "orders.sqlite");
-  const legacy = new DatabaseSync(filename);
-  legacy.exec("CREATE TABLE referrals (invited_customer TEXT PRIMARY KEY, referrer_customer TEXT NOT NULL, created_at INTEGER NOT NULL, paid_at INTEGER, bonus_applied INTEGER NOT NULL DEFAULT 0);");
-  legacy.prepare("INSERT INTO referrals (invited_customer, referrer_customer, created_at, paid_at, bonus_applied) VALUES (?, ?, ?, ?, ?)").run("222", "111", 100, 200, 1);
-  legacy.close();
-  const db = openSubscriptions(filename);
-  assert.deepEqual(db.getReferralStats("111"), { invited_count: 1, earned_days: 3 });
-  db.close();
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-});
-
-test("a referred customer's first confirmed payment awards seven days", (t) => {
-  const { db } = newDatabase(t);
-  const now = 1_800_000_000;
-  assert.equal(db.registerReferral("222", "111", now), true);
-  const orderId = db.createOrder("222", "RUB", 8000, 30, 2);
-  db.bindProviderTransaction(orderId, "tx-referral");
-  const result = db.confirmPayment({
-    orderId, customer: "222", currency: "RUB", amount: 8000, paymentId: "tx-referral"
-  }, now, 30);
-  assert.equal(result.referralBonus.expires_at, now + 7 * 24 * 60 * 60);
-  assert.deepEqual(db.getReferralStats("111"), { invited_count: 1, earned_days: 7 });
-  db.close();
-});
-
 test("cached key persists across API restarts", (t) => {
   const { db, filename } = newDatabase(t);
   db.startTrial("777", 1_800_000_000);
@@ -102,5 +76,94 @@ test("cached key persists across API restarts", (t) => {
   const reopened = openSubscriptions(filename);
   assert.equal(reopened.getCachedSubscriptionUrl("777"), key);
   reopened.close();
+});
+
+test("legacy bonus days remain in the database during the payout migration", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "aivel-referral-migration-"));
+  const filename = join(directory, "orders.sqlite");
+  const legacy = new DatabaseSync(filename);
+  legacy.exec("CREATE TABLE referrals (invited_customer TEXT PRIMARY KEY, referrer_customer TEXT NOT NULL, created_at INTEGER NOT NULL, paid_at INTEGER, bonus_applied INTEGER NOT NULL DEFAULT 0);");
+  legacy.prepare("INSERT INTO referrals (invited_customer, referrer_customer, created_at, paid_at, bonus_applied) VALUES (?, ?, ?, ?, ?)").run("222", "111", 100, 200, 1);
+  legacy.close();
+  const db = openSubscriptions(filename, { payoutEncryptionKey: "a".repeat(64) });
+  assert.equal(db.getReferralStats("111").invited_count, 1);
+  db.close();
+  const migrated = new DatabaseSync(filename);
+  assert.equal(Number(migrated.prepare("SELECT bonus_days FROM referrals WHERE invited_customer = ?").get("222").bonus_days), 3);
+  migrated.close();
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+});
+
+test("first confirmed referred payment earns 30 percent only once and holds it for 72 hours", (t) => {
+  const { db, filename } = newDatabase(t);
+  const now = Math.floor(Date.now() / 1000);
+  assert.equal(db.registerReferral("222", "111", now), true);
+  const firstOrder = db.createOrder("222", "RUB", 8000, 30, 2);
+  db.bindProviderTransaction(firstOrder, "ref-first");
+  db.confirmPayment({ orderId: firstOrder, customer: "222", currency: "RUB", amount: 8000, paymentId: "ref-first" }, now, 30);
+  const secondOrder = db.createOrder("222", "RUB", 19000, 90, 2);
+  db.bindProviderTransaction(secondOrder, "ref-second");
+  db.confirmPayment({ orderId: secondOrder, customer: "222", currency: "RUB", amount: 19000, paymentId: "ref-second" }, now + 1, 90);
+  const inspect = new DatabaseSync(filename);
+  const rows = inspect.prepare("SELECT payment_id, commission_amount, created_at, available_at FROM referral_commissions").all();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].payment_id, "ref-first");
+  assert.equal(Number(rows[0].commission_amount), 2400);
+  assert.equal(Number(rows[0].available_at) - Number(rows[0].created_at), 3 * 24 * 60 * 60);
+  assert.equal(db.getReferralStats("111").pending_kopecks, 2400);
+  inspect.close();
+  db.close();
+});
+
+test("SBP details are encrypted and a paid request updates the balance", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "aivel-payout-"));
+  const filename = join(directory, "orders.sqlite");
+  const db = openSubscriptions(filename, { payoutEncryptionKey: "b".repeat(64) });
+  const now = Math.floor(Date.now() / 1000);
+  db.saveReferralPayoutMethod("111", "+79001234567", "Сбербанк", now);
+  for (let i = 0; i < 6; i++) {
+    const customer = String(222 + i), paymentId = `ref-payout-${i}`;
+    db.registerReferral(customer, "111", now);
+    const orderId = db.createOrder(customer, "RUB", 39000, 180, 2);
+    db.bindProviderTransaction(orderId, paymentId);
+    db.confirmPayment({ orderId, customer, currency: "RUB", amount: 39000, paymentId }, now, 180);
+  }
+  assert.throws(() => db.requestReferralPayout("111", now + 2 * 24 * 60 * 60), /payout_minimum_not_reached/);
+  const inspect = new DatabaseSync(filename);
+  const encrypted = inspect.prepare("SELECT phone, bank FROM referral_payout_methods WHERE customer = ?").get("111");
+  assert.match(encrypted.phone, /^enc:v1:/);
+  assert.match(encrypted.bank, /^enc:v1:/);
+  assert.equal(encrypted.phone.includes("9001234567"), false);
+  inspect.close();
+  const request = db.requestReferralPayout("111", now + 3 * 24 * 60 * 60);
+  assert.equal(request.created, true);
+  assert.equal(request.withdrawal.amount, 70200);
+  assert.equal(db.listPendingReferralPayouts()[0].payout_phone, "+79001234567");
+  assert.equal(db.listPendingReferralPayouts()[0].payout_bank, "Сбербанк");
+  db.markReferralPayoutPaid(request.withdrawal.id, "SBP-TEST-1", now + 3 * 24 * 60 * 60 + 1);
+  assert.equal(db.getReferralStats("111").paid_kopecks, 70200);
+  db.close();
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+});
+
+test("rejecting an SBP request releases reserved commission", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "aivel-payout-reject-"));
+  const filename = join(directory, "orders.sqlite");
+  const db = openSubscriptions(filename, { payoutEncryptionKey: "c".repeat(64) });
+  const now = Math.floor(Date.now() / 1000) - 4 * 24 * 60 * 60;
+  db.saveReferralPayoutMethod("111", "+79001234567", "Т-Банк", now);
+  for (let i = 0; i < 6; i++) {
+    const customer = String(322 + i), paymentId = `ref-reject-${i}`;
+    db.registerReferral(customer, "111", now);
+    const orderId = db.createOrder(customer, "RUB", 39000, 180, 2);
+    db.bindProviderTransaction(orderId, paymentId);
+    db.confirmPayment({ orderId, customer, currency: "RUB", amount: 39000, paymentId }, now, 180);
+  }
+  const request = db.requestReferralPayout("111", now + 3 * 24 * 60 * 60);
+  db.rejectReferralPayout(request.withdrawal.id, now + 3 * 24 * 60 * 60 + 1);
+  assert.equal(db.getReferralStats("111").available_kopecks, 70200);
+  assert.equal(db.requestReferralPayout("111", now + 3 * 24 * 60 * 60 + 2).created, true);
+  db.close();
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
 });
 

@@ -1,12 +1,35 @@
-import { randomUUID } from "node:crypto";
+
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 const daySeconds = 24 * 60 * 60;
+export const referralCommissionRateBps = 3000;
+export const referralPayoutMinimum = 60000;
+export const referralHoldSeconds = 3 * daySeconds;
 export const planAmounts = { 30: 8000, 90: 19000, 180: 39000 };
 export const legacyPlanAmounts = { 30: 19900, 90: 54900, 180: 109900 };
 
-export function openSubscriptions(filename) {
+export function openSubscriptions(filename, { payoutEncryptionKey = process.env.AIVEL_PAYOUT_ENCRYPTION_KEY } = {}) {
   const db = new DatabaseSync(filename);
+  const encryptionKey = typeof payoutEncryptionKey === "string" && /^[a-f\d]{64}$/i.test(payoutEncryptionKey)
+    ? Buffer.from(payoutEncryptionKey, "hex") : null;
+  const encryptPrivateValue = (value) => {
+    if (!encryptionKey) throw new Error("payout_storage_unavailable");
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", encryptionKey, iv);
+    const encrypted = Buffer.concat([cipher.update(String(value), "utf8"), cipher.final()]);
+    return `enc:v1:${Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64url")}`;
+  };
+  const decryptPrivateValue = (value) => {
+    if (!encryptionKey || typeof value !== "string" || !value.startsWith("enc:v1:")) {
+      throw new Error("payout_storage_unavailable");
+    }
+    const packed = Buffer.from(value.slice(7), "base64url");
+    if (packed.length < 29) throw new Error("payout_storage_unavailable");
+    const decipher = createDecipheriv("aes-256-gcm", encryptionKey, packed.subarray(0, 12));
+    decipher.setAuthTag(packed.subarray(12, 28));
+    return Buffer.concat([decipher.update(packed.subarray(28)), decipher.final()]).toString("utf8");
+  };
   db.exec(`
     PRAGMA busy_timeout = 5000;
     PRAGMA journal_mode = WAL;
@@ -38,8 +61,37 @@ export function openSubscriptions(filename) {
       referrer_customer TEXT NOT NULL,
       created_at INTEGER NOT NULL,
       paid_at INTEGER,
-      bonus_applied INTEGER NOT NULL DEFAULT 0,
-      bonus_days INTEGER NOT NULL DEFAULT 0
+      bonus_applied INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS referral_commissions (
+      id TEXT PRIMARY KEY,
+      payment_id TEXT NOT NULL UNIQUE,
+      referrer_customer TEXT NOT NULL,
+      invited_customer TEXT NOT NULL UNIQUE,
+      gross_amount INTEGER NOT NULL CHECK (gross_amount > 0),
+      commission_amount INTEGER NOT NULL CHECK (commission_amount > 0),
+      created_at INTEGER NOT NULL,
+      available_at INTEGER NOT NULL,
+      withdrawal_id TEXT,
+      reversed_at INTEGER,
+      reverse_reason TEXT
+    );
+    CREATE TABLE IF NOT EXISTS referral_payout_methods (
+      customer TEXT PRIMARY KEY,
+      phone TEXT NOT NULL,
+      bank TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS referral_withdrawals (
+      id TEXT PRIMARY KEY,
+      customer TEXT NOT NULL,
+      amount INTEGER NOT NULL CHECK (amount >= 60000),
+      status TEXT NOT NULL CHECK (status IN ('requested', 'paid', 'rejected')),
+      payout_phone TEXT NOT NULL,
+      payout_bank TEXT NOT NULL,
+      requested_at INTEGER NOT NULL,
+      processed_at INTEGER,
+      payment_reference TEXT
     );
     CREATE TABLE IF NOT EXISTS payment_notifications (
       payment_id TEXT PRIMARY KEY,
@@ -85,11 +137,6 @@ export function openSubscriptions(filename) {
     if (!subscriptionColumns.includes("subscription_url")) {
       db.exec("ALTER TABLE subscriptions ADD COLUMN subscription_url TEXT");
     }
-    const referralColumns = db.prepare("PRAGMA table_info(referrals)").all().map(column => column.name);
-    if (!referralColumns.includes("bonus_days")) {
-      db.exec("ALTER TABLE referrals ADD COLUMN bonus_days INTEGER NOT NULL DEFAULT 0");
-      db.exec("UPDATE referrals SET bonus_days = 3 WHERE bonus_applied = 1 AND bonus_days = 0");
-    }
     const orderColumns = db.prepare("PRAGMA table_info(orders)").all().map(column => column.name);
     if (!orderColumns.includes("duration_days")) {
       db.exec("ALTER TABLE orders ADD COLUMN duration_days INTEGER NOT NULL DEFAULT 30");
@@ -104,6 +151,11 @@ export function openSubscriptions(filename) {
     db.exec(`UPDATE subscriptions SET access_kind = 'trial', data_limit = 5368709120, trial_used = 1
       WHERE paid_plan_days = 2 AND paid_until IS NULL
       AND customer IN (SELECT customer FROM trials)`);
+    const referralColumns = db.prepare("PRAGMA table_info(referrals)").all().map(column => column.name);
+    if (!referralColumns.includes("bonus_days")) {
+      db.exec("ALTER TABLE referrals ADD COLUMN bonus_days INTEGER NOT NULL DEFAULT 0");
+      db.exec("UPDATE referrals SET bonus_days = 3 WHERE bonus_applied = 1 AND bonus_days = 0");
+    }
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -125,13 +177,36 @@ export function openSubscriptions(filename) {
       markup=excluded.markup, updated_at=excluded.updated_at
   `);
   const lookupReferral = db.prepare("SELECT * FROM referrals WHERE invited_customer = ?");
-  const referralStats = db.prepare(`
-    SELECT COUNT(*) AS invited_count,
-      COALESCE(SUM(bonus_days), 0) AS earned_days
-    FROM referrals WHERE referrer_customer = ?
+  const referralInvitedCount = db.prepare("SELECT COUNT(*) AS invited_count FROM referrals WHERE referrer_customer = ?");
+  const referralCommissionTotals = db.prepare(`
+    SELECT COALESCE(SUM(CASE WHEN reversed_at IS NULL AND withdrawal_id IS NULL AND available_at > ? THEN commission_amount ELSE 0 END), 0) AS pending_amount,
+      COALESCE(SUM(CASE WHEN reversed_at IS NULL AND withdrawal_id IS NULL AND available_at <= ? THEN commission_amount ELSE 0 END), 0) AS available_amount,
+      COALESCE(SUM(CASE WHEN reversed_at IS NULL AND withdrawal_id IS NOT NULL AND withdrawal_id IN (SELECT id FROM referral_withdrawals WHERE status = 'requested') THEN commission_amount ELSE 0 END), 0) AS requested_amount,
+      COALESCE(SUM(CASE WHEN reversed_at IS NULL AND withdrawal_id IS NOT NULL AND withdrawal_id IN (SELECT id FROM referral_withdrawals WHERE status = 'paid') THEN commission_amount ELSE 0 END), 0) AS paid_amount,
+      COALESCE(SUM(CASE WHEN reversed_at IS NULL THEN commission_amount ELSE 0 END), 0) AS total_amount
+    FROM referral_commissions WHERE referrer_customer = ?
+  `);
+  const lookupPayoutMethod = db.prepare("SELECT phone, bank FROM referral_payout_methods WHERE customer = ?");
+  const savePayoutMethod = db.prepare(`
+    INSERT INTO referral_payout_methods (customer, phone, bank, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(customer) DO UPDATE SET phone=excluded.phone, bank=excluded.bank, updated_at=excluded.updated_at
+  `);
+  const existingRequestedWithdrawal = db.prepare("SELECT * FROM referral_withdrawals WHERE customer = ? AND status = 'requested' ORDER BY requested_at LIMIT 1");
+  const eligibleCommissions = db.prepare("SELECT id, commission_amount FROM referral_commissions WHERE referrer_customer = ? AND reversed_at IS NULL AND withdrawal_id IS NULL AND available_at <= ? ORDER BY created_at, id");
+  const reserveCommission = db.prepare("UPDATE referral_commissions SET withdrawal_id = ? WHERE id = ? AND withdrawal_id IS NULL AND reversed_at IS NULL");
+  const insertWithdrawal = db.prepare("INSERT INTO referral_withdrawals (id, customer, amount, status, payout_phone, payout_bank, requested_at) VALUES (?, ?, ?, 'requested', ?, ?, ?)");
+  const getWithdrawal = db.prepare("SELECT id, customer, amount, status, payout_phone, payout_bank, requested_at, processed_at, payment_reference FROM referral_withdrawals WHERE id = ?");
+  const pendingWithdrawals = db.prepare("SELECT id, customer, amount, status, payout_phone, payout_bank, requested_at FROM referral_withdrawals WHERE status = 'requested' ORDER BY requested_at");
+  const updateWithdrawalStatus = db.prepare("UPDATE referral_withdrawals SET status = ?, processed_at = ?, payment_reference = ? WHERE id = ? AND status = 'requested'");
+  const releaseWithdrawalCommissions = db.prepare("UPDATE referral_commissions SET withdrawal_id = NULL WHERE withdrawal_id = ? AND reversed_at IS NULL");
+  const commissionForPayment = db.prepare("SELECT id FROM referral_commissions WHERE payment_id = ?");
+  const insertCommission = db.prepare(`
+    INSERT OR IGNORE INTO referral_commissions
+      (id, payment_id, referrer_customer, invited_customer, gross_amount, commission_amount, created_at, available_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertReferral = db.prepare("INSERT OR IGNORE INTO referrals (invited_customer, referrer_customer, created_at) VALUES (?, ?, ?)");
-  const markReferralRewarded = db.prepare("UPDATE referrals SET paid_at = ?, bonus_applied = 1, bonus_days = 7 WHERE invited_customer = ? AND bonus_applied = 0");
+  const markReferralRewarded = db.prepare("UPDATE referrals SET paid_at = ?, bonus_applied = 1 WHERE invited_customer = ? AND bonus_applied = 0");
   const insertTrial = db.prepare("INSERT INTO trials (customer, started_at) VALUES (?, ?)");
   const deleteTrial = db.prepare("DELETE FROM trials WHERE customer = ? AND started_at = ?");
   const deleteUnprovisionedTrial = db.prepare("DELETE FROM subscriptions WHERE customer = ? AND access_kind = 'trial' AND expires_at = ? AND subscription_url IS NULL");
@@ -248,11 +323,100 @@ export function openSubscriptions(filename) {
       }
     },
     getReferralStats(customer) {
-      const row = referralStats.get(String(customer));
+      const account = String(customer);
+      const invited = referralInvitedCount.get(account);
+      const totals = referralCommissionTotals.get(Math.floor(Date.now() / 1000), Math.floor(Date.now() / 1000), account);
+      const storedPayoutMethod = lookupPayoutMethod.get(account);
+      const payoutMethod = storedPayoutMethod ? {
+        phone: decryptPrivateValue(storedPayoutMethod.phone),
+        bank: decryptPrivateValue(storedPayoutMethod.bank)
+      } : null;
       return {
-        invited_count: Number(row?.invited_count ?? 0),
-        earned_days: Number(row?.earned_days ?? 0)
+        invited_count: Number(invited?.invited_count ?? 0),
+        earned_days: 0,
+        commission_rate_percent: referralCommissionRateBps / 100,
+        minimum_payout_kopecks: referralPayoutMinimum,
+        pending_kopecks: Number(totals?.pending_amount ?? 0),
+        available_kopecks: Number(totals?.available_amount ?? 0),
+        requested_kopecks: Number(totals?.requested_amount ?? 0),
+        paid_kopecks: Number(totals?.paid_amount ?? 0),
+        total_earned_kopecks: Number(totals?.total_amount ?? 0),
+        payout_method: payoutMethod ? {
+          phone_last4: payoutMethod.phone.slice(-4),
+          bank: payoutMethod.bank
+        } : null,
+        payout_requested: Boolean(existingRequestedWithdrawal.get(account))
       };
+    },
+    saveReferralPayoutMethod(customer, phoneInput, bankInput, now = Date.now() / 1000) {
+      const account = String(customer);
+      const digits = String(phoneInput || "").replace(/\D/g, "");
+      const phone = digits.length === 11 && digits[0] === "8" ? `7${digits.slice(1)}` : digits;
+      const bank = String(bankInput || "").trim().replace(/\s+/g, " ");
+      if (!/^[1-9]\d{0,15}$/.test(account) || !/^7\d{10}$/.test(phone) ||
+          !/^[\p{L}\p{N}][\p{L}\p{N}\s().,'’\-]{1,59}$/u.test(bank)) {
+        throw new Error("invalid_payout_method");
+      }
+      savePayoutMethod.run(account, encryptPrivateValue(`+${phone}`), encryptPrivateValue(bank), Math.floor(now));
+      return { phone_last4: phone.slice(-4), bank };
+    },
+    requestReferralPayout(customer, now = Date.now() / 1000) {
+      const account = String(customer);
+      const requestedAt = Math.floor(now);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const existing = existingRequestedWithdrawal.get(account);
+        if (existing) {
+          db.exec("COMMIT");
+          return { withdrawal: existing, created: false };
+        }
+        const method = lookupPayoutMethod.get(account);
+        if (!method) throw new Error("payout_method_required");
+        const rows = eligibleCommissions.all(account, requestedAt);
+        const amount = rows.reduce((sum, row) => sum + Number(row.commission_amount), 0);
+        if (amount < referralPayoutMinimum) throw new Error("payout_minimum_not_reached");
+        const id = randomUUID();
+        insertWithdrawal.run(id, account, amount,
+          encryptPrivateValue(decryptPrivateValue(method.phone)),
+          encryptPrivateValue(decryptPrivateValue(method.bank)), requestedAt);
+        for (const row of rows) reserveCommission.run(id, row.id);
+        const withdrawal = getWithdrawal.get(id);
+        db.exec("COMMIT");
+        return { withdrawal, created: true };
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    listPendingReferralPayouts() {
+      return pendingWithdrawals.all().map(row => ({
+        ...row,
+        payout_phone: decryptPrivateValue(row.payout_phone),
+        payout_bank: decryptPrivateValue(row.payout_bank)
+      }));
+    },
+    markReferralPayoutPaid(withdrawalId, paymentReference, now = Date.now() / 1000) {
+      const reference = String(paymentReference || "").trim();
+      if (!reference || reference.length > 120) throw new Error("invalid_payment_reference");
+      const result = updateWithdrawalStatus.run("paid", Math.floor(now), reference, String(withdrawalId));
+      if (Number(result.changes) !== 1) throw new Error("withdrawal_not_pending");
+      const row = getWithdrawal.get(String(withdrawalId));
+      return { id: row.id, customer: row.customer, amount: row.amount, status: row.status, processed_at: row.processed_at };
+    },
+    rejectReferralPayout(withdrawalId, now = Date.now() / 1000) {
+      const id = String(withdrawalId);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const result = updateWithdrawalStatus.run("rejected", Math.floor(now), null, id);
+        if (Number(result.changes) !== 1) throw new Error("withdrawal_not_pending");
+        releaseWithdrawalCommissions.run(id);
+        const row = getWithdrawal.get(id);
+        db.exec("COMMIT");
+        return { id: row.id, customer: row.customer, amount: row.amount, status: row.status, processed_at: row.processed_at };
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
     },
     // Only call this after the payment provider's confirmation has been authenticated.
     confirmPayment({ orderId, customer, currency, amount, paymentId }, now = Date.now() / 1000, expectedDuration) {
@@ -277,23 +441,23 @@ export function openSubscriptions(filename) {
             order.duration_days, "paid", 0, previous?.trial_used ?? 0);
           const referral = lookupReferral.get(account);
           if (referral && !referral.bonus_applied) {
-            const referrer = lookup.get(referral.referrer_customer);
-            const bonusUntil = Math.max(Math.floor(now), referrer?.paid_until ?? referrer?.expires_at ?? 0) + 7 * daySeconds;
-            upsert.run(referral.referrer_customer, referrer?.credential ?? randomUUID(), bonusUntil, bonusUntil,
-              7, "paid", 0, referrer?.trial_used ?? 0);
-            markReferralRewarded.run(Math.floor(now), account);
+            const commissionAmount = Math.floor((order.amount * referralCommissionRateBps + 5000) / 10000);
+            const createdAt = Math.floor(now);
+            const commissionId = randomUUID();
+            insertCommission.run(commissionId, String(paymentId), referral.referrer_customer, account,
+              order.amount, commissionAmount, createdAt, createdAt + referralHoldSeconds);
+            markReferralRewarded.run(createdAt, account);
           }
         }
         const subscription = lookup.get(account);
-        const referral = lookupReferral.get(account);
-        const referralBonus = referral?.bonus_applied ? lookup.get(referral.referrer_customer) : null;
+        const referralCommission = commissionForPayment.get(String(paymentId)) || null;
         if (!lookupPaymentNotification.get(String(paymentId))) {
           enqueuePaymentNotification.run(
             String(paymentId), account, order.duration_days, Math.floor(now), Math.floor(now)
           );
         }
         db.exec("COMMIT");
-        return { subscription, referralBonus };
+        return { subscription, referralBonus: null, referralCommission };
       } catch (error) {
         db.exec("ROLLBACK");
         throw error;
@@ -392,5 +556,4 @@ export function openSubscriptions(filename) {
     }
   };
 }
-
 

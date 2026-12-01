@@ -450,7 +450,7 @@ def inline_menu(referrer_id: str | None = None, show_trial: bool = True, show_vi
                 web_app_button("🔗 Моя подписка", "profile", "primary"),
             ],
             key_row,
-            [web_app_button("👥 Пригласи друга и получи +7 дней", "referral")],
+            [web_app_button("👥 Получай 30% за друга", "referral")],
             [
                 InlineKeyboardButton(text="💬 Поддержка", url="https://t.me/aivel_support"),
                 web_app_button("📄 Соглашение", "agreement"),

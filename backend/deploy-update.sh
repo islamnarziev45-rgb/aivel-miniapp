@@ -29,9 +29,11 @@ if systemctl is-active --quiet "$BOT_SERVICE"; then bot_was_active=1; fi
 podman container exists "$CONTAINER" || fail "Running API container $CONTAINER was not found."
 podman inspect --format '{{.State.Running}}' "$CONTAINER" | grep -qx true || fail "API container is not running."
 
-for key in AIVEL_DB AIVEL_BOT_TOKEN AIVEL_MINIAPP_ORIGIN AIVEL_MARZBAN_API AIVEL_MARZBAN_USER AIVEL_MARZBAN_PASSWORD AIVEL_MARZBAN_INBOUND AIVEL_SUBSCRIPTION_ORIGIN AIVEL_PLATEGA_MERCHANT_ID AIVEL_PLATEGA_SECRET; do
+for key in AIVEL_DB AIVEL_BOT_TOKEN AIVEL_MINIAPP_ORIGIN AIVEL_MARZBAN_API AIVEL_MARZBAN_USER AIVEL_MARZBAN_PASSWORD AIVEL_MARZBAN_INBOUND AIVEL_SUBSCRIPTION_ORIGIN AIVEL_PLATEGA_MERCHANT_ID AIVEL_PLATEGA_SECRET AIVEL_ADMIN_TELEGRAM_IDS AIVEL_PAYOUT_ENCRYPTION_KEY; do
   grep -q "^$key=" "$ENV_FILE" || fail "Missing required environment variable: $key"
 done
+grep -Eq '^AIVEL_ADMIN_TELEGRAM_IDS=[1-9][0-9]{0,15}(,[1-9][0-9]{0,15})*$' "$ENV_FILE" || fail "AIVEL_ADMIN_TELEGRAM_IDS must contain one or more Telegram IDs."
+grep -Eq '^AIVEL_PAYOUT_ENCRYPTION_KEY=[a-fA-F0-9]{64}$' "$ENV_FILE" || fail "AIVEL_PAYOUT_ENCRYPTION_KEY must be a 32-byte hex key."
 grep -q '^AIVEL_DB=/data/orders.sqlite$' "$ENV_FILE" || fail "AIVEL_DB must remain /data/orders.sqlite."
 mounts="$(podman inspect --format '{{range .Mounts}}{{.Source}}:{{.Destination}} {{end}}' "$CONTAINER")"
 [[ "$mounts" == *"${DATA_DIR}:/data"* ]] || fail "The API container does not use the expected database mount."
