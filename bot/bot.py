@@ -425,7 +425,7 @@ home_menu_message_ids: dict[int, list[int]] = defaultdict(list)
 
 
 def app_url(screen: str) -> str:
-    return f"{MINI_APP_URL}/?startapp={screen}"
+    return f"{MINI_APP_URL}/?v=55da649&startapp={screen}"
 
 
 def web_app_button(text: str, screen: str, style: str | None = None) -> InlineKeyboardButton:
