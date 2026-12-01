@@ -30,6 +30,7 @@ if (allowedOrigin.protocol !== "https:" || allowedOrigin.pathname !== "/" || all
 const subscriptions = openSubscriptions(databasePath);
 const connectHandoffs = new Map();
 const paymentNoticesInProgress = new Set();
+const payoutNoticesInProgress = new Set();
 const connectHandoffTtlMs = 30 * 60 * 1000;
 const marzban = createMarzbanClient({
   apiOrigin: env.AIVEL_MARZBAN_API || env.AIVEL_MARZBAN_API_ORIGIN || "http://127.0.0.1:8000",
@@ -201,11 +202,10 @@ async function sendPaymentSuccessMessage(customer, durationDays, subscriptionUrl
     "",
     `Подписка активирована на ${durationDays} дней.`,
     "",
-    "🔑 Ключ подключения:",
-    `<a href="${safeUrl}">Нажмите сюда, чтобы автоматически импортировать 👈</a>`,
+    "🔑 Ключ подключения — нажмите на ссылку, чтобы импортировать его в Happ или INCY:",
+    `<a href="${safeUrl}">${safeKey}</a>`,
     "",
-    "Если приложение не открылось, скопируйте ключ вручную:",
-    `<code>${safeKey}</code>`
+    "Если приложение не установлено, на странице импорта можно открыть официальный сайт и скопировать ключ вручную."
   ].join("\n");
   const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
     method: "POST",
@@ -253,6 +253,68 @@ async function deliverPendingPaymentNotifications() {
       paymentNoticesInProgress.delete(item.payment_id);
     }
   }
+}
+
+async function sendReferralPayoutNotification(item) {
+  const amount = new Intl.NumberFormat("ru-RU").format(Math.round(Number(item.amount) / 100));
+  const text = [
+    "💸 <b>Новая заявка на выплату</b>",
+    "",
+    `Сумма: <b>${amount} ₽</b>`,
+    `Заявка: <code>${escapeHtml(String(item.withdrawal_id).slice(0, 8))}</code>`,
+    `Telegram ID партнёра: <code>${escapeHtml(item.customer)}</code>`,
+    "",
+    "Реквизиты СБП доступны только в админ-разделе Mini App → «Рефералка»."
+  ].join("\n");
+  const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: item.admin_customer,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      reply_markup: {
+        inline_keyboard: [[{
+          text: "Открыть заявки в Mini App",
+          web_app: { url: allowedOrigin.origin + "/" }
+        }]]
+      }
+    }),
+    signal: AbortSignal.timeout(8000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) throw new Error("telegram_send_message_failed");
+}
+
+async function deliverPendingReferralPayoutNotifications() {
+  for (const item of subscriptions.getPendingReferralPayoutNotifications()) {
+    if (payoutNoticesInProgress.has(item.id)) continue;
+    payoutNoticesInProgress.add(item.id);
+    try {
+      await sendReferralPayoutNotification(item);
+      subscriptions.markReferralPayoutNotificationSent(item.id);
+      console.info(JSON.stringify({ event: "referral_payout_admin_notice_sent", withdrawal_id: item.withdrawal_id }));
+    } catch (error) {
+      try {
+        subscriptions.deferReferralPayoutNotification(item.id, error?.name || "delivery_failed");
+      } catch {
+        console.error(JSON.stringify({ event: "referral_payout_notice_retry_schedule_failed" }));
+      }
+      console.warn(JSON.stringify({ event: "referral_payout_admin_notice_retry_scheduled", withdrawal_id: item.withdrawal_id }));
+    } finally {
+      payoutNoticesInProgress.delete(item.id);
+    }
+  }
+}
+
+function runNotificationWorkers() {
+  void deliverPendingPaymentNotifications().catch(error => {
+    console.error(JSON.stringify({ event: "payment_notification_worker_failed", category: error?.name || "error" }));
+  });
+  void deliverPendingReferralPayoutNotifications().catch(error => {
+    console.error(JSON.stringify({ event: "referral_payout_notification_worker_failed", category: error?.name || "error" }));
+  });
 }
 
 function bindReferral(customer, startParam) {
@@ -450,7 +512,8 @@ async function handle(request, response) {
     }
     if (request.url === "/miniapp/referral/request-payout") {
       try {
-        const result = subscriptions.requestReferralPayout(telegram.id);
+        const result = subscriptions.requestReferralPayout(telegram.id, Date.now() / 1000, [...adminTelegramIds]);
+        if (result.created) runNotificationWorkers();
         return json(response, result.created ? 201 : 200, {
           ok: true,
           withdrawal: {
@@ -558,24 +621,17 @@ const server = createServer((request, response) => {
   });
 });
 
-const paymentNotificationTimer = setInterval(() => {
-  void deliverPendingPaymentNotifications().catch(error => {
-    console.error(JSON.stringify({ event: "payment_notification_worker_failed", category: error?.message || "error" }));
-  });
-}, 15_000);
-paymentNotificationTimer.unref?.();
+const notificationTimer = setInterval(runNotificationWorkers, 15_000);
+notificationTimer.unref?.();
 
 server.listen(port, host, () => {
   console.info(JSON.stringify({ event: "aivel_api_started", host, port }));
-  void deliverPendingPaymentNotifications().catch(error => {
-    console.error(JSON.stringify({ event: "payment_notification_worker_failed", category: error?.message || "error" }));
-  });
+  runNotificationWorkers();
 });
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
-    clearInterval(paymentNotificationTimer);
+    clearInterval(notificationTimer);
     server.close(() => { subscriptions.close(); process.exit(0); });
   });
 }
-
 
