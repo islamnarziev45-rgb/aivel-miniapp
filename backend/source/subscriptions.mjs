@@ -1,4 +1,3 @@
-
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
@@ -92,6 +91,18 @@ export function openSubscriptions(filename, { payoutEncryptionKey = process.env.
       requested_at INTEGER NOT NULL,
       processed_at INTEGER,
       payment_reference TEXT
+    );
+    CREATE TABLE IF NOT EXISTS referral_payout_notification_outbox (
+      id TEXT PRIMARY KEY,
+      withdrawal_id TEXT NOT NULL,
+      customer TEXT NOT NULL,
+      admin_customer TEXT NOT NULL,
+      amount INTEGER NOT NULL CHECK (amount >= 60000),
+      created_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      next_attempt_at INTEGER NOT NULL,
+      last_error TEXT,
+      UNIQUE (withdrawal_id, admin_customer)
     );
     CREATE TABLE IF NOT EXISTS payment_notifications (
       payment_id TEXT PRIMARY KEY,
@@ -228,6 +239,29 @@ export function openSubscriptions(filename, { payoutEncryptionKey = process.env.
   const deletePaymentNotificationOutbox = db.prepare(
     "DELETE FROM payment_notification_outbox WHERE payment_id = ?"
   );
+  const enqueueReferralPayoutNotification = db.prepare(`
+    INSERT OR IGNORE INTO referral_payout_notification_outbox
+      (id, withdrawal_id, customer, admin_customer, amount, created_at, next_attempt_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+  const pendingReferralPayoutNotifications = db.prepare(`
+    SELECT id, withdrawal_id, customer, admin_customer, amount, attempts
+    FROM referral_payout_notification_outbox
+    WHERE next_attempt_at <= ?
+    ORDER BY created_at, id
+    LIMIT 20
+  `);
+  const lookupReferralPayoutNotification = db.prepare(
+    "SELECT attempts FROM referral_payout_notification_outbox WHERE id = ?"
+  );
+  const deferReferralPayoutNotification = db.prepare(`
+    UPDATE referral_payout_notification_outbox
+    SET attempts = ?, next_attempt_at = ?, last_error = ?
+    WHERE id = ?
+  `);
+  const deleteReferralPayoutNotification = db.prepare(
+    "DELETE FROM referral_payout_notification_outbox WHERE id = ?"
+  );
   const bindProvider = db.prepare("UPDATE orders SET provider_transaction_id = ? WHERE id = ? AND provider_transaction_id IS NULL");
   const deleteOrder = db.prepare("DELETE FROM orders WHERE id = ? AND provider_transaction_id IS NULL AND payment_id IS NULL");
   const insertOrder = db.prepare(
@@ -360,9 +394,11 @@ export function openSubscriptions(filename, { payoutEncryptionKey = process.env.
       savePayoutMethod.run(account, encryptPrivateValue(`+${phone}`), encryptPrivateValue(bank), Math.floor(now));
       return { phone_last4: phone.slice(-4), bank };
     },
-    requestReferralPayout(customer, now = Date.now() / 1000) {
+    requestReferralPayout(customer, now = Date.now() / 1000, adminCustomers = []) {
       const account = String(customer);
       const requestedAt = Math.floor(now);
+      const admins = [...new Set(adminCustomers.map(value => String(value)))]
+        .filter(value => /^[1-9]\d{0,15}$/.test(value));
       db.exec("BEGIN IMMEDIATE");
       try {
         const existing = existingRequestedWithdrawal.get(account);
@@ -381,12 +417,34 @@ export function openSubscriptions(filename, { payoutEncryptionKey = process.env.
           encryptPrivateValue(decryptPrivateValue(method.bank)), requestedAt);
         for (const row of rows) reserveCommission.run(id, row.id);
         const withdrawal = getWithdrawal.get(id);
+        for (const adminCustomer of admins) {
+          enqueueReferralPayoutNotification.run(
+            randomUUID(), id, account, adminCustomer, amount, requestedAt, requestedAt
+          );
+        }
         db.exec("COMMIT");
         return { withdrawal, created: true };
       } catch (error) {
         db.exec("ROLLBACK");
         throw error;
       }
+    },
+    getPendingReferralPayoutNotifications(now = Date.now() / 1000) {
+      return pendingReferralPayoutNotifications.all(Math.floor(now));
+    },
+    markReferralPayoutNotificationSent(notificationId) {
+      return Number(deleteReferralPayoutNotification.run(String(notificationId)).changes) === 1;
+    },
+    deferReferralPayoutNotification(notificationId, error, now = Date.now() / 1000) {
+      const id = String(notificationId);
+      const row = lookupReferralPayoutNotification.get(id);
+      if (!row) return false;
+      const attempts = Number(row.attempts) + 1;
+      const delaySeconds = Math.min(3600, 15 * 2 ** Math.min(attempts - 1, 8));
+      const safeError = String(error || "delivery_failed").slice(0, 80);
+      return Number(deferReferralPayoutNotification.run(
+        attempts, Math.floor(now) + delaySeconds, safeError, id
+      ).changes) === 1;
     },
     listPendingReferralPayouts() {
       return pendingWithdrawals.all().map(row => ({
