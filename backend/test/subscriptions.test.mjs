@@ -1,4 +1,3 @@
-
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -135,11 +134,23 @@ test("SBP details are encrypted and a paid request updates the balance", (t) => 
   assert.match(encrypted.bank, /^enc:v1:/);
   assert.equal(encrypted.phone.includes("9001234567"), false);
   inspect.close();
-  const request = db.requestReferralPayout("111", now + 3 * 24 * 60 * 60);
+  const requestedAt = now + 3 * 24 * 60 * 60;
+  const request = db.requestReferralPayout("111", requestedAt, ["1944225789"]);
   assert.equal(request.created, true);
   assert.equal(request.withdrawal.amount, 70200);
   assert.equal(db.listPendingReferralPayouts()[0].payout_phone, "+79001234567");
   assert.equal(db.listPendingReferralPayouts()[0].payout_bank, "Сбербанк");
+  const [notice] = db.getPendingReferralPayoutNotifications(requestedAt);
+  assert.equal(notice.admin_customer, "1944225789");
+  assert.equal(notice.customer, "111");
+  assert.equal(notice.withdrawal_id, request.withdrawal.id);
+  assert.equal(Object.hasOwn(notice, "payout_phone"), false);
+  assert.equal(Object.hasOwn(notice, "payout_bank"), false);
+  assert.equal(db.deferReferralPayoutNotification(notice.id, "timeout", requestedAt), true);
+  assert.equal(db.getPendingReferralPayoutNotifications(requestedAt + 14).length, 0);
+  assert.equal(db.getPendingReferralPayoutNotifications(requestedAt + 15).length, 1);
+  assert.equal(db.markReferralPayoutNotificationSent(notice.id), true);
+  assert.equal(db.getPendingReferralPayoutNotifications(requestedAt + 15).length, 0);
   db.markReferralPayoutPaid(request.withdrawal.id, "SBP-TEST-1", now + 3 * 24 * 60 * 60 + 1);
   assert.equal(db.getReferralStats("111").paid_kopecks, 70200);
   db.close();
@@ -166,4 +177,3 @@ test("rejecting an SBP request releases reserved commission", (t) => {
   db.close();
   t.after(() => rmSync(directory, { recursive: true, force: true }));
 });
-
