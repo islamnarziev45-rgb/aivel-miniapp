@@ -429,7 +429,55 @@
 @keyframes referralShareGlow{0%,100%{box-shadow:0 7px 20px -7px rgba(120,50,180,.46),inset 0 1px 0 rgba(255,255,255,.12)}50%{box-shadow:0 11px 26px -7px rgba(160,60,205,.68),inset 0 1px 0 rgba(255,255,255,.2)}}
 @media(prefers-reduced-motion:reduce){.referral-share-btn,.referral-share-btn:before,.referral-copy-btn,.referral-copy-btn:before,.referral-meteor-btn:after{animation:none}}
 </style>
-</head>
+<style>
+.tariff-card{position:relative}
+.tariff-card.card-active::after{content:"✓";position:absolute;top:7px;right:7px;width:20px;height:20px;display:grid;place-items:center;border-radius:6px;background:#158654;color:white;font-size:13px;font-weight:900;box-shadow:0 0 9px #57ffae67}
+.tariff-continue{position:relative;isolation:isolate;width:100%;padding:16px;border:1px solid #6afaac;border-radius:16px;background:linear-gradient(115deg,#075635,#0d8953,#087447);color:white;font-weight:850;box-shadow:0 0 20px #10b98155;animation:none}
+@property --aivel-gleam{syntax:"<angle>";initial-value:0deg;inherits:false}
+.tariff-continue::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;background:conic-gradient(from var(--aivel-gleam),transparent 0 93%,#baffd8 98%,white 99%,transparent 100%);mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;animation:aivel-orbit 3s linear infinite}
+@keyframes aivel-orbit{to{--aivel-gleam:360deg}}
+@keyframes aivel-heart{0%,100%{transform:scale(1)}15%{transform:scale(1.018)}28%{transform:scale(1)}40%{transform:scale(1.012)}58%{transform:scale(1)}}
+.aivel-payment-dialog{margin:auto;width:min(92vw,400px);background:#151823;color:#f8fafc;border:1px solid #3e4a5e;border-radius:22px;padding:20px;box-shadow:0 24px 80px #0009}
+.aivel-payment-dialog::backdrop{background:#05040bc2;backdrop-filter:blur(5px)}
+.aivel-payment-dialog h2{font-size:20px;font-weight:850}.aivel-payment-dialog p{margin:8px 0 17px;color:#cbd5e1}
+.aivel-pay-option{width:100%;display:grid;grid-template-columns:37px 1fr 16px;align-items:center;gap:12px;text-align:left;padding:13px 10px;margin-bottom:9px;border:1px solid #384153;border-radius:13px;background:#1c2130;color:#fff}
+.aivel-pay-option svg{width:24px;height:25px;margin:auto}.aivel-pay-option small{display:block;color:#bbc6d7;font-size:11px;margin-top:3px}
+.aivel-pay-cancel{display:block;margin:10px auto 0;padding:8px 20px;color:#dbe5f1}
+@media(prefers-reduced-motion:reduce){.tariff-continue,.tariff-continue::after{animation:none}}
+</style><style>
+.aivel-checkout-view #aivelQuickLanguages,.aivel-checkout-view #themeToggleBtn,.aivel-checkout-view #miniAppBottomNav{display:none!important}
+.aivel-checkout-view #miniAppMain{padding-bottom:max(24px,env(safe-area-inset-bottom))}
+#subview-tariffs{color:#f8f6ff;padding-top:10px}
+.aivel-tariff-title{font-size:clamp(23px,6.6vw,29px);font-weight:850;line-height:1.16;letter-spacing:-.03em;margin:0 0 18px}
+.aivel-tariff-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:16px}
+.aivel-tariff-grid .tariff-card{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:7px;min-height:110px;padding:13px 8px;border:1px solid #3d3450;border-radius:15px;background:#1a1526;text-align:left;color:#fff}
+.aivel-tariff-grid .tariff-card.card-active{border-color:#d281ff;background:#2a193c;box-shadow:0 0 0 1px #b654ec40}
+.aivel-tariff-grid .tariff-card.card-active::after{top:5px;right:5px;width:15px;height:15px;font-size:10px;border-radius:4px}
+.aivel-tariff-grid button>span{font-size:clamp(10px,2.9vw,13px);padding-right:7px;color:#ded6f0;font-weight:650}
+.aivel-tariff-grid strong{font-size:clamp(18px,5vw,25px);line-height:1;white-space:nowrap;letter-spacing:-.04em}
+.aivel-tariff-grid small{font-size:clamp(9px,2.6vw,12px);color:#c0b5d3;white-space:nowrap}
+.tariff-continue.aivel-cta-pulse{animation:aivel-heart .66s ease-in-out 1}
+.tariff-continue:focus-visible,.aivel-pay-option:focus-visible,.aivel-tariff-grid .tariff-card:focus-visible{outline:2px solid #c8ffdd;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.tariff-continue.aivel-cta-pulse{animation:none}}
+</style><style>
+.aivel-tariff-grid .tariff-card{background:#17151e;border-color:#35313f}
+.aivel-tariff-grid .tariff-card.card-active{background:#231b30;border-color:#b783ec;box-shadow:0 0 0 1px #b783ec26}
+.aivel-tariff-grid .tariff-card.card-active::after{background:#b98bed;color:#17111f;box-shadow:none}
+.tariff-continue{background:linear-gradient(112deg,#10593e,#176849 58%,#10573d);border-color:#70b99a;color:#fff;box-shadow:0 6px 19px #03150f78,0 0 12px #61cba325}
+.tariff-continue:active{filter:brightness(.93)}
+.tariff-continue::after{padding:1px;background:conic-gradient(from var(--aivel-gleam),transparent 0 95%,#a4e7c780 98%,#e0ffef 99%,transparent 100%);animation-duration:4.8s}
+.aivel-payment-dialog{background:#19191f;border-color:#44434d;box-shadow:0 24px 80px #000b;padding:20px}
+.aivel-payment-dialog h2{letter-spacing:-.02em}
+.aivel-payment-dialog p{color:#c4c0cf}
+.aivel-payment-dialog p strong{color:#f5f4fa;font-variant-numeric:tabular-nums}
+.aivel-pay-option{grid-template-columns:42px minmax(0,1fr) 16px;gap:12px;padding:10px 12px;min-height:64px;background:#202027;border-color:#393840}
+.aivel-pay-option:active{background:#2b2a34}
+.aivel-payment-mark{display:grid;place-items:center;width:40px;height:40px;background:#15151b;border:1px solid #3e3a46;border-radius:11px}
+.aivel-payment-mark svg{width:20px;height:24px}
+.aivel-pay-option>span:last-child{color:#c2b9cb}
+.aivel-pay-option small{line-height:1.28}
+.aivel-pay-cancel{min-height:44px}
+</style></head>
 <body>
   <div id="appShell" class="app-shell">
     <div class="stars-layer"></div>
@@ -484,7 +532,7 @@
       </div>
 
       <!-- Quick Flag Language Switcher Row -->
-      <div class="grid grid-cols-5 gap-1.5">
+      <div class="grid grid-cols-5 gap-1.5" id="aivelQuickLanguages">
         <button type="button" data-flag-lang="ru" onclick="setLanguage('ru')" class="flag-pill-btn py-1.5 px-1 rounded-full bg-purple-600/40 border border-fuchsia-400/70 text-[11px] font-extrabold text-white flex items-center justify-center gap-1 shadow-sm transition">
           <span>🇷🇺</span><span>RU</span>
         </button>
@@ -1036,64 +1084,19 @@
       </section>
 
       <!-- ==================== SUBSCREEN: ТАРИФЫ И ПРОДЛЕНИЕ ==================== -->
-      <section id="subview-tariffs" class="view-animate hidden space-y-4">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xl font-extrabold text-white" data-i18n="renewSubscription">Продление подписки</h2>
-          <span class="px-2.5 py-1 rounded-lg bg-purple-500/20 border border-purple-400/35 text-[11px] font-bold text-purple-200">
-            AIVEL VPN
-          </span>
-        </div>
-
-        <div class="space-y-2">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-400" data-i18n="choosePeriod">Выберите период</div>
-
-          <div class="grid grid-cols-3 gap-2.5">
-            <button type="button" data-months="1" data-price="80" data-label="1 месяц" onclick="selectTariff(this)" class="tariff-card card-active glass-panel rounded-2xl p-3 text-left flex flex-col justify-between min-h-[116px] transition">
-              <div class="text-[10px] font-bold text-slate-400 uppercase">СТАРТ</div>
-              <div>
-                <div class="text-lg font-extrabold text-white">80 ₽</div>
-                <div class="text-[11px] text-slate-300 font-medium">1 месяц</div>
-              </div>
-              <div class="text-[10px] text-slate-400">80 ₽ / мес</div>
-            </button>
-
-            <button type="button" data-months="3" data-price="190" data-label="3 месяца" onclick="selectTariff(this)" class="tariff-card glass-panel rounded-2xl p-3 text-left flex flex-col justify-between min-h-[116px] relative transition">
-              <span class="px-2 py-0.5 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 text-[9px] font-extrabold text-white self-start">
-                Популярный
-              </span>
-              <div>
-                <div class="text-lg font-extrabold text-white">190 ₽</div>
-                <div class="text-[11px] text-slate-300 font-medium">3 месяца</div>
-              </div>
-              <div class="text-[10px] text-emerald-400 font-semibold">~63 ₽ / мес</div>
-            </button>
-
-            <button type="button" data-months="6" data-price="390" data-label="6 месяцев" onclick="selectTariff(this)" class="tariff-card glass-panel rounded-2xl p-3 text-left flex flex-col justify-between min-h-[116px] transition">
-              <div class="text-[10px] font-bold text-pink-300 uppercase">ВЫГОДНО</div>
-              <div>
-                <div class="text-lg font-extrabold text-white">390 ₽</div>
-                <div class="text-[11px] text-slate-300 font-medium">6 месяцев</div>
-              </div>
-              <div class="text-[10px] text-emerald-400 font-semibold">65 ₽ / мес</div>
-            </button>
-          </div>
-        </div>
-
-        <div class="glass-panel rounded-2xl p-3.5 space-y-1.5 text-xs">
-          <div class="flex items-center justify-between text-slate-300">
-            <span data-i18n="selectedPeriodLabel">Выбранный тариф:</span>
-            <span id="summaryTariffText" class="font-bold text-white">1 месяц — 80 ₽</span>
-          </div>
-          <div class="flex items-center justify-between text-slate-400">
-            <span data-i18n="supportedDevicesShort">Устройства:</span>
-            <span class="text-slate-200">Android, iPhone, macOS, Windows</span>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2">
-          <button onclick="handleTariffCheckout(2)" class="alive-cta py-3 px-2 rounded-xl text-xs font-extrabold text-white flex flex-col items-center justify-center gap-1.5">
-            <span class="flex items-center justify-center gap-1.5" aria-label="Система быстрых платежей и QR-код">
-              <svg class="w-4 h-5 shrink-0" viewBox="88 67 192 234" role="img" aria-label="Логотип СБП">
+      <section id="subview-tariffs" class="view-animate hidden">
+  <h2 class="aivel-tariff-title" data-i18n="choosePeriod">Выберите период</h2>
+  <div class="aivel-tariff-grid"><button type="button" class="tariff-card card-active" aria-pressed="true" data-months="1" data-price="80" data-label="1 месяц" onclick="selectTariff(this)"><span>1 месяц</span><strong>80 ₽</strong><small>80 ₽ / мес.</small></button>
+<button type="button" class="tariff-card" aria-pressed="false" data-months="3" data-price="190" data-label="3 месяца" onclick="selectTariff(this)"><span>3 месяца</span><strong>190 ₽</strong><small>≈ 63 ₽ / мес.</small></button>
+<button type="button" class="tariff-card" aria-pressed="false" data-months="6" data-price="390" data-label="6 месяцев" onclick="selectTariff(this)"><span>6 месяцев</span><strong>390 ₽</strong><small>65 ₽ / мес.</small></button></div>
+  <button type="button" class="tariff-continue" onclick="document.getElementById('aivelPaymentDialog').showModal()">
+    <span data-i18n="continueBtn">Продолжить</span> <span aria-hidden="true">·</span> <span id="paySbpAmount" aria-live="polite">80 ₽</span>
+  </button>
+  <dialog id="aivelPaymentDialog" class="aivel-payment-dialog" aria-labelledby="aivelPayTitle">
+  <h2 id="aivelPayTitle">Способ оплаты</h2>
+  <p>К оплате: <strong id="payCardAmount">80 ₽</strong></p>
+  <button type="button" class="aivel-pay-option" onclick="pickAivelPayment(2)">
+    <span class="aivel-payment-mark"><svg class="w-4 h-5 shrink-0" viewBox="88 67 192 234" role="img" aria-label="Логотип СБП">
                   <path d="M170 67 280 134h-50l-32-19z" fill="#e47b32"/>
                   <path d="M170 67 198 115v36l-28-17z" fill="#f2bd43"/>
                   <path d="M198 115 230 134l-32 19z" fill="#b53670"/>
@@ -1105,37 +1108,16 @@
                   <path d="m170 200 28-17v33l-28 18z" fill="#86478d"/>
                   <path d="M170 234 198 216l82 18h-50l-32-18v85h-28z" fill="#68ad4d"/>
                   <path d="m198 216 32 18h50l-82 51z" fill="#318451"/>
-                </svg>
-              <span>СБП</span><span class="text-white/70">/</span>
-              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="#67e8f9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>
-                <path d="M9 9h2v2H9zM14 9h2v2h-2zM9 14h2v2H9zM14 14h2v2h-2z"/>
-              </svg>
-              <span>QR</span>
-            </span>
-            <span id="paySbpAmount">80 ₽</span>
-          </button>
-          <button onclick="handleTariffCheckout(11)" class="alive-cta alive-cta-green py-3 px-2 rounded-xl text-xs font-extrabold text-white flex flex-col items-center justify-center gap-1.5">
-            <span class="flex items-center justify-center gap-1.5">
-              <span class="relative inline-flex rounded bg-white px-1.5 py-0.5 text-[9px] leading-none font-black tracking-tight text-emerald-700" aria-label="МИР">
+                </svg></span> <span><strong>СБП / QR</strong><small>Через приложение банка или по QR-коду</small></span><span aria-hidden="true">→</span>
+  </button>
+  <button type="button" class="aivel-pay-option" onclick="pickAivelPayment(11)">
+    <span class="aivel-payment-mark"><span class="relative inline-flex rounded bg-white px-1.5 py-0.5 text-[9px] leading-none font-black tracking-tight text-emerald-700" aria-label="МИР">
                 МИР<span class="absolute -top-0.5 right-0.5 h-1 w-2 rounded-full bg-sky-500"></span>
-              </span>
-              <span>Карта МИР</span>
-            </span>
-            <span id="payCardAmount">80 ₽</span>
-          </button>
-        </div>
-
-        <div class="glass-panel rounded-2xl p-4 space-y-2.5">
-          <h3 class="text-sm font-extrabold text-white">Почему AIVEL VPN?</h3>
-          <ul class="space-y-2 text-xs text-slate-300">
-            <li class="flex items-center gap-2"><span class="text-emerald-400">✓</span> Стабильное высокоскоростное соединение</li>
-            <li class="flex items-center gap-2"><span class="text-emerald-400">✓</span> Поддержка Android, iPhone, macOS и Windows</li>
-            <li class="flex items-center gap-2"><span class="text-emerald-400">✓</span> Пробный доступ 2 дня и 5 ГБ перед оплатой</li>
-            <li class="flex items-center gap-2"><span class="text-emerald-400">✓</span> Интерфейс на 5 языках</li>
-          </ul>
-        </div>
-      </section>
+              </span></span> <span><strong>Карта «Мир»</strong><small>Банковская карта РФ</small></span><span aria-hidden="true">→</span>
+  </button>
+  <form method="dialog"><button class="aivel-pay-cancel">Отмена</button></form>
+</dialog>
+</section>
 
       <!-- ==================== SUBSCREEN: ЛОКАЦИИ ==================== -->
       <section id="subview-locations" class="view-animate hidden space-y-3.5">
@@ -2235,6 +2217,7 @@
     }
 
     function navigateTab(tabName) {
+      document.body.classList.remove('aivel-checkout-view');
       if (appState.shellMode === 'bot') {
         toggleShellMode('miniapp');
       }
@@ -2257,6 +2240,7 @@
     }
 
     function openSubscreen(subName) {
+      document.body.classList.toggle('aivel-checkout-view', subName === 'tariffs');
       if (appState.shellMode === 'bot') {
         toggleShellMode('miniapp');
       }
@@ -2435,8 +2419,14 @@
         : 'Нет подключённых устройств';
     }
 
+    function pickAivelPayment(method) {
+      document.getElementById('aivelPaymentDialog').close();
+      return handleTariffCheckout(method);
+    }
+
     function selectTariff(cardEl) {
-      document.querySelectorAll('.tariff-card').forEach(c => c.classList.remove('card-active'));
+      document.querySelectorAll('.tariff-card').forEach(c => { c.classList.remove('card-active'); c.setAttribute('aria-pressed', 'false'); });
+      cardEl.setAttribute('aria-pressed', 'true');
       cardEl.classList.add('card-active');
 
       const months = Number(cardEl.getAttribute('data-months') || 1);
@@ -2447,7 +2437,12 @@
       appState.selectedPrice = price;
       appState.selectedPlanName = label;
 
-      document.getElementById('summaryTariffText').textContent = `${label} — ${price} ₽`;
+      const cta = document.querySelector('.tariff-continue');
+      if (cta) {
+        cta.classList.remove('aivel-cta-pulse');
+        void cta.offsetWidth;
+        cta.classList.add('aivel-cta-pulse');
+      }
       ['paySbpAmount', 'payCardAmount'].forEach(id => { const node = document.getElementById(id); if (node) node.textContent = `${price} ₽`; });
     }
 
