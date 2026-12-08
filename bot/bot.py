@@ -446,8 +446,8 @@ def inline_menu(referrer_id: str | None = None, show_trial: bool = True, show_vi
         rows.append([web_app_button(first_title, first_screen, "primary")])
     rows.extend([
             [
-                web_app_button("💰 Купить / Продлить", "tariffs", "success"),
-                web_app_button("💳 Моя подписка", "profile", "primary"),
+                web_app_button("💳 Купить / Продлить", "tariffs", "success"),
+                web_app_button("🔗 Моя подписка", "profile", "primary"),
             ],
             key_row,
             [web_app_button("👥 Получай 30% за друга", "referral")],
