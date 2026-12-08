@@ -507,7 +507,7 @@
         </div>
 
         <button id="headerBackBtn" onclick="goBackFromSubscreen()" class="hidden glass-panel glass-interactive flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-white">
-          <span>←</span>
+          <span>⬅️</span>
           <span data-i18n="back">Назад</span>
         </button>
 
@@ -1086,9 +1086,9 @@
       <!-- ==================== SUBSCREEN: ТАРИФЫ И ПРОДЛЕНИЕ ==================== -->
       <section id="subview-tariffs" class="view-animate hidden">
   <h2 class="aivel-tariff-title" data-i18n="choosePeriod">Выберите период</h2>
-  <div class="aivel-tariff-grid"><button type="button" class="tariff-card card-active" aria-pressed="true" data-months="1" data-price="80" data-label="1 месяц" onclick="selectTariff(this)"><span>1 месяц</span><strong>80 ₽</strong><small>80 ₽ / мес.</small></button>
-<button type="button" class="tariff-card" aria-pressed="false" data-months="3" data-price="190" data-label="3 месяца" onclick="selectTariff(this)"><span>3 месяца</span><strong>190 ₽</strong><small>≈ 63 ₽ / мес.</small></button>
-<button type="button" class="tariff-card" aria-pressed="false" data-months="6" data-price="390" data-label="6 месяцев" onclick="selectTariff(this)"><span>6 месяцев</span><strong>390 ₽</strong><small>65 ₽ / мес.</small></button></div>
+  <div class="aivel-tariff-grid"><button type="button" class="tariff-card card-active" aria-pressed="true" data-months="1" data-price="80" data-label="1 месяц" onclick="selectTariff(this)"><span>1️⃣ 1 месяц</span><strong>80 ₽</strong><small>80 ₽ / мес.</small></button>
+<button type="button" class="tariff-card" aria-pressed="false" data-months="3" data-price="190" data-label="3 месяца" onclick="selectTariff(this)"><span>2️⃣ 3 месяца</span><strong>190 ₽</strong><small>≈ 63 ₽ / мес.</small></button>
+<button type="button" class="tariff-card" aria-pressed="false" data-months="6" data-price="390" data-label="6 месяцев" onclick="selectTariff(this)"><span>3️⃣ 6 месяцев</span><strong>390 ₽</strong><small>65 ₽ / мес.</small></button></div>
   <button type="button" class="tariff-continue" onclick="document.getElementById('aivelPaymentDialog').showModal()">
     <span data-i18n="continueBtn">Продолжить</span> <span aria-hidden="true">·</span> <span id="paySbpAmount" aria-live="polite">80 ₽</span>
   </button>
@@ -1115,7 +1115,7 @@
                 МИР<span class="absolute -top-0.5 right-0.5 h-1 w-2 rounded-full bg-sky-500"></span>
               </span></span> <span><strong>Карта «Мир»</strong><small>Банковская карта РФ</small></span><span aria-hidden="true">→</span>
   </button>
-  <form method="dialog"><button class="aivel-pay-cancel">Отмена</button></form>
+  <form method="dialog"><button class="aivel-pay-cancel">❌ Отмена</button></form>
 </dialog>
 </section>
 
